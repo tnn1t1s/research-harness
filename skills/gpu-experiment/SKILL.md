@@ -44,7 +44,7 @@ curl -fsSL -X POST http://<controller-host>:5150/api/v1 \
 ```
 
 Map the active node's `GET_NODES` fields directly into your config and spec:
-- **`containerizer`:** Read `containerizer` from `node_info.attributes` (`"medios"` or `"docker_shell"`).
+- **`containerizer`:** `GET_NODES` does not report it; `node_info.attributes` holds only the labels the node was started with (`--attributes`, such as `host` or `gpu`). Read the node's own flags instead: `curl -fsSL http://<node-host>:<node-port>/flags` and look at `flags.containerizers` (the node address is the same one `research bench` reads artifacts from). If the list includes `medios`, set `containerizer = "medios"`.
 - **`host_attribute`:** If `node_info.attributes` advertises a `gpu` attribute (e.g. `gpu = "l4"`, `"gb10"`, `"a100"`), set `host_attribute = "gpu:<value>"`; otherwise omit `host_attribute`.
 - **`cpus` and `mem` in `specs/*.json`:** Set strictly `<=` the node's advertised `SCALAR` `cpus` and `mem` in `total_resources` (cloud GPU nodes reserve host headroom, e.g. an 8-vCPU / 32 GiB `g6.2xlarge` typically offers `cpus = 6` and `mem = 24576`; asking for `8` will decline every offer).
 - **`gpu_metadata` in `specs/*.json`:** Medios matches resource metadata by exact equality. If the `gpus` entry in `total_resources` carries `metadata.labels` (e.g. `[{"key": "class", "value": "l4"}]`), copy those exact labels into `spec["gpu_metadata"]`; if `gpus` has no metadata, omit `gpu_metadata`.

@@ -30,7 +30,7 @@
       "name": "gpu-experiment",
       "description": "Configure, submit, monitor, and collect preregistered GPU or CPU experiments across local workstations, standalone SSH GPU instances (such as AWS g6.2xlarge), and Medios GPU clusters using research-bench.",
       "url": "https://tnn1t1s.github.io/research-harness/skills/gpu-experiment/SKILL.md",
-      "sha256": "1e64bc862ab4c14b6782d0a45fd2d16d3b29619d205152cbe957b559b9a27d8d"
+      "sha256": "5b8b19ebca467c93acec4c0a8f820766a7e3d9089ced911ec3e7d5aa7aedb49e"
     },
     {
       "name": "results-and-paper",
