@@ -34,7 +34,7 @@ front matter permits personal use only.
 Run it on the local backend:
 
 ```sh
-uv run python examples/toy-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo
+uv run python examples/casi-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo
 ```
 
 `--artifact-cache DIR` keeps the downloaded files between runs. `--deploy FILE`
@@ -44,7 +44,7 @@ quick-start on the same machine:
 ```sh
 cp deploy/medios-local.toml /tmp/medios-local.toml
 echo "user = \"$(id -un)\"" >> /tmp/medios-local.toml
-uv run python examples/toy-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo --deploy /tmp/medios-local.toml
+uv run python examples/casi-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo --deploy /tmp/medios-local.toml
 ```
 
 The specs reference the evaluation script and the data by `file://` URI, so the

@@ -30,7 +30,7 @@ Rules:
 
     research doctor
     git clone --depth 1 https://github.com/tnn1t1s/research-harness.git /tmp/research-harness-check
-    uv run --directory /tmp/research-harness-check python examples/toy-ridge-repro/run_walkthrough.py --workspace "$PWD/research-harness-demo"
+    uv run --directory /tmp/research-harness-check python examples/casi-ridge-repro/run_walkthrough.py --workspace "$PWD/research-harness-demo"
     rm -rf /tmp/research-harness-check
 
 4. Summarize what passed (`research papers verify`, `research prereg check`,

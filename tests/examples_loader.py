@@ -11,7 +11,7 @@ ARTIFACT_CACHE = ROOT / ".pytest_cache" / "walkthrough-artifacts"
 
 
 def load_walkthrough_module():
-    path = ROOT / "examples" / "toy-ridge-repro" / "run_walkthrough.py"
+    path = ROOT / "examples" / "casi-ridge-repro" / "run_walkthrough.py"
     spec = importlib.util.spec_from_file_location("walkthrough", path)
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
