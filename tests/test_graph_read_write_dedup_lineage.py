@@ -110,12 +110,14 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
     lin = trace_lineage(res_dir, "E-ridge-cv10")
     assert lin["focus"]["id"] == "E-ridge-cv10"
     assert [a["node"]["id"] for a in lin["upstream_ancestors"]] == ["Q-ridge-out-of-sample"]
-    assert [d["node"]["id"] for d in lin["downstream_descendants"]] == ["F-ridge-cv10"]
+    # The report artifact describes both the experiment and the finding, so it appears downstream of each.
+    assert {d["node"]["id"] for d in lin["downstream_descendants"]} == {"F-ridge-cv10", "A-ridge-repro-report"}
 
-    # Trace downstream from Q-ridge-out-of-sample through E- to F-
+    # Trace downstream from Q-ridge-out-of-sample through E- to F- (and the report)
     q_lin = trace_lineage(res_dir, "Q-ridge-out-of-sample")
     desc_ids = [d["node"]["id"] for d in q_lin["downstream_descendants"]]
-    assert desc_ids == ["E-ridge-cv10", "F-ridge-cv10"]
+    assert desc_ids[0] == "E-ridge-cv10"
+    assert set(desc_ids) == {"E-ridge-cv10", "F-ridge-cv10", "A-ridge-repro-report"}
 
     # 2. Add a dead-end branch and an open in-flight branch, verify status & search warn against duplicate work
     dead_e = res_dir / "nodes" / "E-negative-lambda-divergence.md"

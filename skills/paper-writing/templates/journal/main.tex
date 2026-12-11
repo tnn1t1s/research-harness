@@ -1,0 +1,80 @@
+% Journal template (Elsevier elsarticle, single-column review layout). Pure-ASCII source;
+% builds with tectonic. For final two-column layout use [final,5p,times,twocolumn].
+\documentclass[preprint,12pt,authoryear]{elsarticle}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+% Every quoted number is a macro written by figures.py; never type a result into this file.
+\input{numbers.tex}
+
+\journal{[Journal name]}
+
+% The class's first-page footer overflows the text width by a few points under XeTeX;
+% this redefinition prints the same text without the overflow.
+\makeatletter
+\def\ps@pprintTitle{%
+  \let\@oddhead\@empty
+  \let\@evenhead\@empty
+  \def\@oddfoot{\footnotesize\itshape Preprint submitted to \@journal\hfill\today}%
+  \let\@evenfoot\@oddfoot}
+\makeatother
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{[Title]}
+
+\author[a]{[Author One]\corref{cor1}}
+\ead{[email]}
+\author[a]{[Author Two]}
+\cortext[cor1]{Corresponding author.}
+\affiliation[a]{organization={[Organization]},
+  city={[City]},
+  country={[Country]}}
+
+\begin{abstract}
+[What was done. Why it is hard or matters. How. The evidence. The main number, with scope.]
+\end{abstract}
+
+\begin{keyword}
+[keyword one] \sep [keyword two]
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+[Problem, gap, what this paper does, contributions, main limit.]
+
+\section{Materials and methods}
+[Data and version, procedure, every parameter and its source, hardware, preregistered prediction.]
+
+\section{Results}
+[Each result: the claim it supports, what to look at, its uncertainty.]
+
+% Inputs: data/<artifact>.json (figures.py -> figures/fig_main.pdf)
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=0.8\linewidth]{figures/fig_main.pdf}
+%   \caption{[Stand-alone caption naming the data source.]}
+%   \label{fig:main}
+% \end{figure}
+
+\section{Discussion}
+[Interpretation within scope; related work by approach. Cite only keys present in references.bib.]
+
+\section{Limitations}
+[From the claims.md scope column and open questions.]
+
+\section*{Data availability}
+[Where the data, code, and run artifacts are, with versions or digests.]
+
+% references.bib is copied from papers/references.bib. BibTeX fails on an empty bibliography,
+% so the build passes once the text cites at least one key.
+\bibliographystyle{elsarticle-harv}
+\bibliography{references}
+
+\end{document}

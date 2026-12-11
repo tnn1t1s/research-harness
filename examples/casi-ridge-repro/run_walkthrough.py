@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -45,6 +46,9 @@ from research_lineage import cli as graph_cli
 from research_papers import cli as papers_cli
 
 PAPER_ID = "efron2016-casi"
+TABLE_LABEL = "7.3"
+EXAMPLE_PAPER = Path(__file__).resolve().parent / "paper"
+BUILD_PAPER = HARNESS_ROOT / "skills" / "paper-writing" / "scripts" / "build_paper.sh"
 
 # Observation: the authors' site links the PDF through this Google Drive URL
 # (hastie.su.domains/CASI/order.html, "Download PDF"); the digest is of the
@@ -620,6 +624,42 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
     assert graph_cli.main(["check", str(res_dir), "--check-runs"]) == 0
     c5 = _git_commit_all(workspace, "Commit 5: record measurements, finding, claim ledger, and study graph")
 
+    # 7. Commit 6: the paper (paper-writing skill). The worked example's main.tex and figures.py
+    #    are copied in with the run artifacts they read; the PDF is built when tectonic is installed.
+    paper_dir = claims_md.parent / "paper"
+    shutil.copytree(EXAMPLE_PAPER, paper_dir, ignore=shutil.ignore_patterns("data", "figures", "numbers.*", "tab_*", "*.pdf", "*.log"))
+    (paper_dir / "data").mkdir()
+    shutil.copyfile(cal_out / "cal_report.json", paper_dir / "data" / "cal_report.json")
+    shutil.copyfile(exp_out / "exp_report.json", paper_dir / "data" / "exp_report.json")
+    shutil.copyfile(papers_dir / PAPER_ID / "paper.json", paper_dir / "data" / "paper.json")
+    shutil.copyfile(papers_dir / "references.bib", paper_dir / "references.bib")
+    report_pdf = None
+    if shutil.which("tectonic"):
+        subprocess.run([str(BUILD_PAPER), str(paper_dir)], check=True)
+        report_pdf = paper_dir / "main.pdf"
+    else:
+        print("note: tectonic not installed; paper sources copied but not compiled (brew install tectonic)")
+    rel_paper = paper_dir.relative_to(workspace).as_posix()
+    # Artifact files are checked relative to the study's research/ directory.
+    files = [paper_dir / "main.tex", paper_dir / "figures.py"] + ([report_pdf] if report_pdf else [])
+    files_field = ", ".join(Path(os.path.relpath(f, res_dir)).as_posix() for f in files)
+    (res_dir / "nodes" / "A-ridge-repro-report.md").write_text(
+        "---\n"
+        "id: A-ridge-repro-report\n"
+        "type: artifact\n"
+        f"title: Reproduction report for CASI Table {TABLE_LABEL} and the cross-validation check\n"
+        "date: 2026-12-11\n"
+        "status: current\n"
+        "kind: report\n"
+        "describes: [E-ridge-cv10, F-ridge-cv10]\n"
+        f"files: [{files_field}]\n"
+        f"result: Preprint reporting all 20 reproduced cells (max deviation {max_dev:.4f}) and the CV ratio {ratio:.4f}.\n"
+        "---\n\n"
+        f"Built with `skills/paper-writing/scripts/build_paper.sh {rel_paper}`; every number comes from `figures.py`.\n"
+    )
+    assert graph_cli.main(["check", str(res_dir), "--check-runs"]) == 0
+    c6 = _git_commit_all(workspace, "Commit 6: reproduction report (paper) and its artifact node")
+
     # Final strict check + mechanical close-out audit + lineage trace
     assert graph_cli.main(["check", str(res_dir), "--check", "--check-runs"]) == 0
     assert graph_cli.main(["audit", str(res_dir), "--all"]) == 0
@@ -634,8 +674,9 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
         "paper_table": "Table 7.3, book page 100 (PDF page 118)",
         "graph_view": str(graph_html),
         "claims": str(claims_md),
+        "report_pdf": str(report_pdf) if report_pdf else None,
         "backend_config": str(cfg_path),
-        "commits": [c1[:10], c2[:10], c3[:10], c4[:10], c5[:10]],
+        "commits": [c1[:10], c2[:10], c3[:10], c4[:10], c5[:10], c6[:10]],
         "calibration_max_abs_deviation": max_dev,
         "calibration_worst_cell": worst,
         "experiment_ols_cv_mse": ols_mse,

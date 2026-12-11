@@ -57,6 +57,7 @@ def build_site(base_url: str, repo_slug: str, site_dir: Path = SITE_DIR) -> dict
         "preregister-study",
         "gpu-experiment",
         "results-and-paper",
+        "paper-writing",
     ]
     found_dirs = sorted(p for p in SKILLS_SRC.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
     found_dirs.sort(key=lambda p: (skill_order.index(p.name) if p.name in skill_order else 99, p.name))
@@ -130,10 +131,14 @@ Rules:
       Round for the reader: the deviation to 3 decimals, the MSE values to 1,
       the ratio to 4 (for example 0.049, 2984.6 vs 2981.7, ratio 0.9990).
    c. The research graph. Open the HTML file in `graph_view` in their browser
-      (on macOS, `open <path>`). It shows the question, the experiment and the
-      finding, with their links; clicking a node shows its prediction, result
-      and measurements. For any study later: `research graph view
-      <study>/research --open`.
+      (on macOS, `open <path>`). It shows the question, the experiment, the
+      finding and the report, with their links; clicking a node shows its
+      prediction, result and measurements. For any study later: `research graph
+      view <study>/research --open`.
+   d. The reproduction paper. If `report_pdf` is set, open it: a short preprint
+      built by the paper-writing skill, in which every number, the table and the
+      figure come from the run artifacts. If it is null, tectonic is not
+      installed; offer `brew install tectonic` (macOS) and rerun step 3.
 
 5. Ask the researcher for the DOI, arXiv ID, or title of the paper they want to
    reproduce next.

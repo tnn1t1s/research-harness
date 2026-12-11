@@ -59,11 +59,12 @@ sh site/install.sh --local "$PWD"
 3. [`skills/paper-collections/SKILL.md`](./skills/paper-collections/SKILL.md) — Verified paper collection, primary artifact hashing, and target claim extraction.
 4. [`skills/preregister-study/SKILL.md`](./skills/preregister-study/SKILL.md) — Fail-closed git-ancestry calibration and preregistration workflow.
 5. [`skills/gpu-experiment/SKILL.md`](./skills/gpu-experiment/SKILL.md) — Local, SSH GPU, and Medios cluster execution and telemetry.
-6. [`skills/results-and-paper/SKILL.md`](./skills/results-and-paper/SKILL.md) — Researchable Software `claims.md` ledger and Tectonic LaTeX PDF report builder.
+6. [`skills/results-and-paper/SKILL.md`](./skills/results-and-paper/SKILL.md) — Graph close-out, measurement tables, and the Researchable Software `claims.md` ledger.
+7. [`skills/paper-writing/SKILL.md`](./skills/paper-writing/SKILL.md) — Write and build a paper in a standard format (preprint, IEEE conference, Elsevier journal, or a venue template) where every number and figure comes from `figures.py`, citations come from the paper collection, and `build_paper.sh` fails on typed literals, undefined references, or overfull lines.
 
 ## Try the reproduction walkthrough
 
-[`examples/casi-ridge-repro/run_walkthrough.py`](./examples/casi-ridge-repro/run_walkthrough.py) reproduces Table 7.3 of Efron & Hastie, *Computer Age Statistical Inference* (2016): OLS and ridge coefficients on the diabetes data. It runs the whole workflow in a clean git workspace: it collects the book and data with pinned checksums, commits a calibration plan and registration, runs the calibration on `research-bench`, accepts it, preregisters a cross-validation experiment, runs it, records measurements and a finding, and passes `research-graph check --check --check-runs`. It downloads about 9 MB from the authors' site. See [its README](./examples/casi-ridge-repro/README.md) for running it on a Medios cluster.
+[`examples/casi-ridge-repro/run_walkthrough.py`](./examples/casi-ridge-repro/run_walkthrough.py) reproduces Table 7.3 of Efron & Hastie, *Computer Age Statistical Inference* (2016): OLS and ridge coefficients on the diabetes data. It runs the whole workflow in a clean git workspace: it collects the book and data with pinned checksums, commits a calibration plan and registration, runs the calibration on `research-bench`, accepts it, preregisters a cross-validation experiment, runs it, records measurements and a finding, passes `research-graph check --check --check-runs`, and builds a short reproduction paper from the run artifacts (`examples/casi-ridge-repro/paper/`, when `tectonic` is installed). It downloads about 9 MB from the authors' site. See [its README](./examples/casi-ridge-repro/README.md) for running it on a Medios cluster.
 
 ```sh
 uv sync

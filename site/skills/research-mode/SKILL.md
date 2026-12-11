@@ -50,4 +50,4 @@ Load each step's dedicated skill when you reach it:
   research graph check studies/<study>/research --check-runs
   research graph audit studies/<study>/research --all
   ```
-- Sync to the hosted graph if configured (`research graph sync`), author the typed `claims.md` ledger, and compile the report PDF from `generate_figures.py` + `numbers.tex` + `tectonic`.
+- Sync to the hosted graph if configured (`research graph sync`), author the typed `claims.md` ledger, and write and build the paper with the `paper-writing` skill (`figures.py` -> `numbers.tex` -> `tectonic`, checked by `build_paper.sh`).

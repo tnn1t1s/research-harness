@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -31,10 +32,21 @@ def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch
 
     # Graph view: one self-contained page, every node present, no external requests
     page = Path(summary["graph_view"]).read_text()
-    for nid in ("Q-ridge-out-of-sample", "E-ridge-cv10", "F-ridge-cv10"):
+    for nid in ("Q-ridge-out-of-sample", "E-ridge-cv10", "F-ridge-cv10", "A-ridge-repro-report"):
         assert f'data-id="ridge-repro/{nid}"' in page
     assert "http://" not in page and "https://" not in page
     assert Path(summary["paper_pdf"]).read_bytes()[:5] == b"%PDF-"
+
+    # Reproduction paper: sources and inputs always copied; PDF built when tectonic is installed
+    paper_dir = ws / "reports" / "01-ridge-repro" / "paper"
+    for name in ("main.tex", "figures.py", "references.bib", "data/cal_report.json", "data/exp_report.json"):
+        assert (paper_dir / name).is_file()
+    if shutil.which("tectonic"):
+        assert Path(summary["report_pdf"]).read_bytes()[:5] == b"%PDF-"
+        numbers = json.loads((paper_dir / "numbers.json").read_text())
+        assert numbers["NCellsWithin"] == numbers["NCells"] == "20"
+    else:
+        assert summary["report_pdf"] is None
 
     # Export portable JSON graph and dry-run sync keys
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
@@ -42,7 +54,7 @@ def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch
     assert graph_cli.main(["export", str(res_dir), str(exported_path), "--check-runs"]) == 0
     exported = json.loads(exported_path.read_text())
     assert exported["format"] == "research-harness-graph"
-    assert len(exported["nodes"]) == 3
+    assert len(exported["nodes"]) == 4
     assert len(exported["measurements"]) == 3
     assert graph_cli.main(["sync", str(res_dir), "--outbox", str(tmp_path / "outbox.json"), "--dry-run"]) == 0
 
@@ -171,7 +183,7 @@ def test_doctor_and_well_known_skills_manifest(tmp_path: Path) -> None:
     assert index_path.is_file()
     assert (test_site / ".nojekyll").is_file()
     assert (test_site / "try.txt").is_file()
-    assert len(idx["skills"]) == 6
+    assert len(idx["skills"]) == 7
     assert idx["skills"][0]["name"] == "research-graph"
 
     for entry in idx["skills"]:
