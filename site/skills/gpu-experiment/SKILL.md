@@ -32,37 +32,46 @@ max_collect_bytes = 16777216
 
 Verify connectivity before submitting: `ssh -i ~/.ssh/id_ed25519 ubuntu@203.0.113.25 nvidia-smi`.
 
-### 3. Medios GPU Cluster (`deploy/medios-gpu.toml`)
-Use when the user gives you a Medios controller URL (for example, *"Medios controller is running on `http://172.31.10.5:5150`"*).
+### 3. Medios Cluster (`deploy/medios-gpu.toml`, `deploy/medios-local.toml`)
+Use when the user gives you a Medios controller URL (for example, *"Medios controller is running on `http://172.31.10.5:5150`"*), or has started a local cluster with the Medios quick-start.
 
-**Always query `GET_NODES` on the controller before writing `deploy/medios-gpu.toml` or sizing a job spec** so you never guess wrong CPU/RAM headroom, GPU metadata labels, or containerizer mode:
+Medios publishes its own agent skills, maintained with its source. Install them when using this backend:
 
 ```sh
-curl -fsSL -X POST http://<controller-host>:5150/api/v1 \
-  -H 'Content-Type: application/json' \
-  -d '{"type":"GET_NODES"}' | python3 -m json.tool
+npx --yes skills add medios-lab/medios
 ```
 
-Map the active node's `GET_NODES` fields directly into your config and spec:
-- **`containerizer`:** `GET_NODES` does not report it; `node_info.attributes` holds only the labels the node was started with (`--attributes`, such as `host` or `gpu`). Read the node's own flags instead: `curl -fsSL http://<node-host>:<node-port>/flags` and look at `flags.containerizers` (the node address is the same one `research bench` reads artifacts from). If the list includes `medios`, set `containerizer = "medios"`.
-- **`host_attribute`:** If `node_info.attributes` advertises a `gpu` attribute (e.g. `gpu = "l4"`, `"gb10"`, `"a100"`), set `host_attribute = "gpu:<value>"`; otherwise omit `host_attribute`.
-- **`cpus` and `mem` in `specs/*.json`:** Set strictly `<=` the node's advertised `SCALAR` `cpus` and `mem` in `total_resources` (cloud GPU nodes reserve host headroom, e.g. an 8-vCPU / 32 GiB `g6.2xlarge` typically offers `cpus = 6` and `mem = 24576`; asking for `8` will decline every offer).
-- **`gpu_metadata` in `specs/*.json`:** Medios matches resource metadata by exact equality. If the `gpus` entry in `total_resources` carries `metadata.labels` (e.g. `[{"key": "class", "value": "l4"}]`), copy those exact labels into `spec["gpu_metadata"]`; if `gpus` has no metadata, omit `gpu_metadata`.
-- **`user` and `node_work_dir`:** `user` must exist on the worker OS (`"root"` or `"ubuntu"` on Linux cloud GPU nodes; a nonexistent user fails immediately). Standard `medios-gpu` nodes use `node_work_dir = "/var/lib/medios-gpu/node-live"` (stock Medios nodes use `"/var/lib/medios-node"`).
-- **Network reachability:** `research bench` talks to both `controller` (`:5150`) and each worker's `offer.url` (`http://<worker-ip>:5051`) via `READ_FILE` to collect artifacts, so run `research bench` from a host that can reach both (such as the controller node itself or inside the same VPC/Tailnet).
+(Without Node/npx, clone https://github.com/medios-lab/medios.git and copy its `skills/*` folders into `.agents/skills/`.) Use them for everything about the cluster itself:
+- **`medios-inspect`:** before writing the config or sizing a spec, read the controller's registered nodes (`GET_NODES`: active nodes, `total_resources` minus `allocated_resources`, `gpus` metadata labels, `node_info.attributes`) and the node's own flags (`GET_FLAGS`: `containerizers`, `work_dir`). Also use it to triage zero offers, `TASK_LOST`, `TASK_ERROR` and `TASK_FAILED`.
+- **`medios-node-setup`:** to stand up or tear down a cluster.
+- **`medios-workloads`:** for container images, `command.uris` and stores.
+
+Map what `medios-inspect` reports onto the `research bench` config and spec:
+
+| `research bench` key | Where it comes from |
+|---|---|
+| `controller` | The controller URL (`http://<host>:<port>`) |
+| `node_work_dir` | The node's `work_dir` flag; `research bench` reads collected files from the sandbox under it |
+| `containerizer` | `"medios"` if the node's `containerizers` flag includes `medios` |
+| `user` | An OS account that exists on every node the tasks may run on. Required and never defaulted: a nonexistent user ends tasks in `TASK_LOST` |
+| `host_attribute` | Optional. `"<name>:<value>"` of a node attribute to restrict offers to (e.g. `gpu:l4`); omit to accept any node |
+| spec `cpus`, `mem` | At most the node's free `cpus` and `mem`; asking for more declines every offer |
+| spec `gpu_metadata` | The exact `metadata.labels` on the node's `gpus` resource; omit when `gpus` has none |
 
 ```toml
 backend = "medios"
 controller = "http://<controller-host>:5150"
-node_work_dir = "/var/lib/medios-gpu/node-live"
+node_work_dir = "<node work_dir>"
 containerizer = "medios"
 framework_name = "research-bench"
-user = "root"
+user = "<os account on the nodes>"
 principal = "run:research-bench"
 role = "*"
 host_attribute = "gpu:l4"
 max_collect_bytes = 16777216
 ```
+
+For a single-machine cluster started by the Medios quick-start, start from `deploy/medios-local.toml` and add `user` (it is left out so `research bench` refuses the file until it is set). `research bench` must reach both the controller and each node's HTTP address (to read collected files), so run it on the same machine or network as the cluster. Specs that pass files by `file://` URI need that path to exist on the node running the task.
 
 ## Job Spec Contract (`specs/<name>.json`)
 
