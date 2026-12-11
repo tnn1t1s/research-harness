@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -27,14 +28,25 @@ def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch
 
     assert summary["calibration_max_abs_deviation"] <= mod.CELL_TOLERANCE
     assert summary["supported"] is True
-    assert summary["experiment_ratio"] <= 1.0
+    assert summary["cells_within_tolerance"] == 20
 
     # Graph view: one self-contained page, every node present, no external requests
     page = Path(summary["graph_view"]).read_text()
-    for nid in ("Q-ridge-out-of-sample", "E-ridge-cv10", "F-ridge-cv10"):
+    for nid in ("Q-table73-reproduces", "E-table73-repro", "F-table73-repro", "A-ridge-repro-report"):
         assert f'data-id="ridge-repro/{nid}"' in page
     assert "http://" not in page and "https://" not in page
     assert Path(summary["paper_pdf"]).read_bytes()[:5] == b"%PDF-"
+
+    # Reproduction paper: sources and inputs always copied; PDF built when tectonic is installed
+    paper_dir = ws / "reports" / "01-ridge-repro" / "paper"
+    for name in ("main.tex", "figures.py", "references.bib", "data/cal_report.json", "data/paper.json"):
+        assert (paper_dir / name).is_file()
+    if shutil.which("tectonic"):
+        assert Path(summary["report_pdf"]).read_bytes()[:5] == b"%PDF-"
+        numbers = json.loads((paper_dir / "numbers.json").read_text())
+        assert numbers["NCellsWithin"] == numbers["NCells"] == "20"
+    else:
+        assert summary["report_pdf"] is None
 
     # Export portable JSON graph and dry-run sync keys
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
@@ -42,16 +54,16 @@ def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch
     assert graph_cli.main(["export", str(res_dir), str(exported_path), "--check-runs"]) == 0
     exported = json.loads(exported_path.read_text())
     assert exported["format"] == "research-harness-graph"
-    assert len(exported["nodes"]) == 3
-    assert len(exported["measurements"]) == 3
+    assert len(exported["nodes"]) == 4
+    assert len(exported["measurements"]) == 21  # 20 coefficient cells + the aggregate max deviation
     assert graph_cli.main(["sync", str(res_dir), "--outbox", str(tmp_path / "outbox.json"), "--dry-run"]) == 0
 
     # Test fail-closed gate: tampering with spec command after registration must be rejected
-    exp_spec_path = ws / "studies" / "01-ridge-repro" / "specs" / "exp-cv10.json"
-    tampered = json.loads(exp_spec_path.read_text())
+    cal_spec_path = ws / "studies" / "01-ridge-repro" / "specs" / "cal-table73.json"
+    tampered = json.loads(cal_spec_path.read_text())
     tampered["command"] = tampered["command"].replace("--lam 0.1", "--lam 0.5")
     with pytest.raises(CalibrationError, match="spec differs from preregistered"):
-        validate_preregistration(tampered, spec_dir=exp_spec_path.parent)
+        validate_preregistration(tampered, spec_dir=cal_spec_path.parent)
 
     # Test secret_env redaction in manifest.json and SQLite store
     monkeypatch.setenv("DEMO_API_TOKEN", "super-secret-value-do-not-leak")
@@ -134,14 +146,14 @@ def test_fail_closed_paper_checksum_and_same_commit_prediction(tmp_path: Path) -
         "status: supported\n"
         "question: Did prediction come first?\n"
         "prediction: ratio <= 0.5\n"
-        "runs: [exp-cv10-1]\n"
+        "runs: [cal-table73-1]\n"
         "result: Should fail prediction-before-measurement check.\n"
         "---\n\nBody.\n"
     )
     bad_m = res_dir / "measurements" / "E-retroactive.tsv"
     bad_m.write_text(
         "suite\tdataset\ttier\tmetric\tvalue\tunit\tcondition\trun\n"
-        "s\td\tt\tm\t0.1\tratio\tc\texp-cv10-1\n"
+        "s\td\tt\tm\t0.1\tratio\tc\tcal-table73-1\n"
     )
     subprocess.run(["git", "-C", str(ws), "add", "-A"], check=True)
     subprocess.run(
@@ -171,7 +183,7 @@ def test_doctor_and_well_known_skills_manifest(tmp_path: Path) -> None:
     assert index_path.is_file()
     assert (test_site / ".nojekyll").is_file()
     assert (test_site / "try.txt").is_file()
-    assert len(idx["skills"]) == 6
+    assert len(idx["skills"]) == 7
     assert idx["skills"][0]["name"] == "research-graph"
 
     for entry in idx["skills"]:

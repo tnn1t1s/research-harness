@@ -1,0 +1,92 @@
+% Preprint template: 10pt single-column article, arXiv-compatible pure-ASCII source.
+% Builds with tectonic (skills/paper-writing/scripts/build_paper.sh) and with arXiv's pdfLaTeX.
+\documentclass[10pt]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+  \usepackage[utf8]{inputenc}
+\fi
+\usepackage[letterpaper,margin=0.78in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[numbers]{natbib}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+
+\emergencystretch=2em
+\definecolor{accent}{RGB}{24,78,136}
+\definecolor{softgray}{RGB}{246,247,249}
+\hypersetup{colorlinks=true,linkcolor=accent,urlcolor=accent,citecolor=accent}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textsc{[Short title]}}
+\rhead{\small\textsc{Preprint}}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\section}{\large\bfseries\sffamily}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+% Every quoted number is a macro written by figures.py; never type a result into this file.
+\input{numbers.tex}
+
+\begin{document}
+\sloppy
+\thispagestyle{plain}
+
+\begin{center}
+  {\LARGE\bfseries\sffamily [Title]\par}
+  \vspace{6pt}
+  {\normalsize [Author One], [Author Two]\par}
+  {\footnotesize [Affiliation] \quad \texttt{[email]}\par}
+  \vspace{2pt}
+  {\footnotesize \today\par}
+\end{center}
+
+\noindent\colorbox{softgray}{%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}
+    \small\textbf{Abstract.}\;
+    [What was done. Why it is hard or matters. How. The evidence. The main number, with scope.]
+  \end{minipage}%
+}
+
+\section{Introduction}
+[Problem, gap, what this paper does, contributions (one line each, each a claims.md row), main limit.]
+
+\section{Setup}
+[Data and version, procedure, every parameter and its source, hardware, preregistered prediction.]
+
+\section{Results}
+[Each result: the claim it supports, what to look at, its uncertainty.]
+
+% Inputs: data/<artifact>.json (figures.py -> figures/fig_main.pdf)
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=0.8\linewidth]{figures/fig_main.pdf}
+%   \caption{[Stand-alone caption naming the data source.]}
+%   \label{fig:main}
+% \end{figure}
+
+\section{Related Work}
+[By approach, not paper by paper. Cite only keys present in references.bib.]
+
+\section{Limitations}
+[From the claims.md scope column and open questions.]
+
+% references.bib is copied from papers/references.bib. BibTeX fails on an empty bibliography,
+% so the build passes once the text cites at least one key.
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

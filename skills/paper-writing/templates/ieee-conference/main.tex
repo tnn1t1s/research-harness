@@ -1,0 +1,65 @@
+% IEEE conference template (IEEEtran, two-column). Pure-ASCII source; builds with tectonic.
+% For a specific IEEE venue, check its call for papers for page limits and anonymization.
+\documentclass[conference]{IEEEtran}
+
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{cite}
+\usepackage[hidelinks]{hyperref}
+
+% Every quoted number is a macro written by figures.py; never type a result into this file.
+\input{numbers.tex}
+
+\begin{document}
+
+\title{[Title]}
+
+% Keep a line break between "\\" and the next line; a "[" directly after "\\" is read as a length.
+\author{\IEEEauthorblockN{Author One}
+\IEEEauthorblockA{Affiliation\\
+author.one@example.org}
+\and
+\IEEEauthorblockN{Author Two}
+\IEEEauthorblockA{Affiliation\\
+author.two@example.org}}
+
+\maketitle
+
+\begin{abstract}
+[What was done. Why it is hard or matters. How. The evidence. The main number, with scope.]
+\end{abstract}
+
+\begin{IEEEkeywords}
+[keyword one], [keyword two]
+\end{IEEEkeywords}
+
+\section{Introduction}
+[Problem, gap, what this paper does, contributions, main limit.]
+
+\section{Method}
+[Enough to rerun it.]
+
+\section{Results}
+[Each result: the claim it supports, what to look at, its uncertainty.]
+
+% Inputs: data/<artifact>.json (figures.py -> figures/fig_main.pdf)
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=\columnwidth]{figures/fig_main.pdf}
+%   \caption{[Stand-alone caption naming the data source.]}
+%   \label{fig:main}
+% \end{figure}
+
+\section{Related Work}
+[By approach. Cite only keys present in references.bib.]
+
+\section{Limitations}
+[From the claims.md scope column and open questions.]
+
+% references.bib is copied from papers/references.bib. BibTeX fails on an empty bibliography,
+% so the build passes once the text cites at least one key.
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
