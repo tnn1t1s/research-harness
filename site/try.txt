@@ -1,0 +1,33 @@
+research-harness: setup instructions for a coding agent.
+
+You will install the research-harness CLI and agent skills in user space, verify
+readiness with `research doctor`, run the domain-neutral toy paper reproduction
+end-to-end (paper collection -> git preregistration -> execution -> typed research
+graph check), and then ask the researcher which paper they want to reproduce next.
+
+Rules:
+- User space only. Never use sudo or alter system Python.
+- Keep work clean and report each stage concisely.
+
+1. Install the CLI via uv (installing uv first if missing):
+
+    command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
+    uv tool install --force git+https://github.com/tnn1t1s/research-harness.git
+
+2. Install the modular agent skills into the current workspace:
+
+    npx --yes skills add tnn1t1s/research-harness
+
+   (If Node/npx is unavailable, clone https://github.com/tnn1t1s/research-harness.git to a temporary
+   directory and copy its `skills/*` folders into `.agents/skills/`.)
+
+3. Verify the installation and run the 5-second toy reproduction walkthrough:
+
+    research doctor
+    git clone --depth 1 https://github.com/tnn1t1s/research-harness.git /tmp/research-harness-check
+    python3 /tmp/research-harness-check/examples/toy-ridge-repro/run_walkthrough.py --workspace ./toy-repro-demo
+    rm -rf /tmp/research-harness-check
+
+4. Summarize what passed (`research papers verify`, `research prereg check`,
+   `research bench run`, and `research graph check`) and ask the researcher
+   for the DOI, arXiv ID, or title of the paper they want to reproduce.

@@ -1,0 +1,7 @@
+{
+  "name": "research-harness",
+  "version": "0.1.0",
+  "description": "Domain-neutral empirical research harness and skills: verified paper collections, fail-closed git preregistration, local/SSH/Medios GPU execution, and typed research graphs.",
+  "license": "MIT",
+  "skills": "./skills/"
+}

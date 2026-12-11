@@ -1,0 +1,13 @@
+{
+  "name": "research-harness",
+  "owner": {
+    "name": "tnn1t1s"
+  },
+  "plugins": [
+    {
+      "name": "research-harness",
+      "source": "./",
+      "description": "End-to-end paper reproduction and empirical research skills (paper collections, preregistration, GPU execution, typed research graph, and artifact-driven report builds)."
+    }
+  ]
+}

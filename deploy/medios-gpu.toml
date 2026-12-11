@@ -1,0 +1,17 @@
+# Execution on a Medios HTTP v1 GPU cluster.
+backend = "medios"
+controller = "http://127.0.0.1:5150"
+node_work_dir = "/var/lib/medios-gpu/node-live"
+containerizer = "medios"
+
+framework_name = "research-bench"
+user = "ubuntu"
+principal = "run:research-bench"
+role = "*"
+
+# Optional hardware attribute filter (e.g. "gpu:l4", "gpu:a100", "gpu:gb10"):
+# host_attribute = "gpu:l4"
+
+failover_timeout_s = 86400.0
+request_deadline_s = 3600.0
+max_collect_bytes = 16777216

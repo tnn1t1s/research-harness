@@ -1,0 +1,4 @@
+# Direct execution on the current machine (workstation or on-instance GPU).
+backend = "local"
+framework_name = "research-local"
+max_collect_bytes = 16777216

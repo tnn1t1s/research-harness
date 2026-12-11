@@ -1,0 +1,7 @@
+# Direct execution on a standalone remote GPU host over SSH/SCP.
+backend = "ssh"
+ssh_host = "ubuntu@replace-with-gpu-host"
+ssh_port = 22
+# ssh_identity_file = "~/.ssh/id_ed25519"
+remote_work_dir = "/tmp/research-bench-runs"
+max_collect_bytes = 16777216

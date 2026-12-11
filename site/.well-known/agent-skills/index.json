@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "repository": "https://github.com/tnn1t1s/research-harness",
+  "skills": [
+    {
+      "name": "research-graph",
+      "description": "Read and write the local git and shared hosted research graph to prevent duplicate experiments, trace upstream/downstream lineage, commit pre-run predictions, close out findings and open questions, and pass mechanical graph audits. Use BEFORE proposing any hypothesis or experiment, BEFORE starting a run, and IMMEDIATELY AFTER every run finishes.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/research-graph/SKILL.md",
+      "sha256": "0a327a5db4892fcb90243d142a1ff403df129a6185ad955a501a1813a644078c"
+    },
+    {
+      "name": "research-mode",
+      "description": "End-to-end empirical research and paper reproduction orchestrator. Guides a scientist and coding agent through reading the research graph to prevent duplicate work, verified paper collection, fail-closed git preregistration, local/SSH/Medios GPU execution, research-graph lineage close-out, and artifact-driven report builds.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/research-mode/SKILL.md",
+      "sha256": "a7868e5a51450cf7ff1d1672a838683ec47a0abcf1960b0cdecd82c6f46d8c61"
+    },
+    {
+      "name": "paper-collections",
+      "description": "Build and verify hallucination-free local paper collections, BibTeX bibliographies, checksummed primary artifacts (PDF, XML, weights), and published numerical target claims using research-papers. Use whenever searching literature, adding citations, or extracting target numbers from a paper to reproduce.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/paper-collections/SKILL.md",
+      "sha256": "89afb710637400e1080bc4e1fd5fc6b3507286c42600840f7c0fb9560c3e081e"
+    },
+    {
+      "name": "preregister-study",
+      "description": "Scaffold empirical studies and enforce fail-closed git-ancestry calibration and preregistration (DR-0001) using research-prereg. Use before running any calibration or experiment job on local, SSH, or Medios compute.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/preregister-study/SKILL.md",
+      "sha256": "a799e386d6e470cde9f4f2f4764c1b4073171cad47935a2984f90bdcc7f5be04"
+    },
+    {
+      "name": "gpu-experiment",
+      "description": "Configure, submit, monitor, and collect preregistered GPU or CPU experiments across local workstations, standalone SSH GPU instances (such as AWS g6.2xlarge), and Medios GPU clusters using research-bench.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/gpu-experiment/SKILL.md",
+      "sha256": "985c27e065e7ac1360fa1ee37177aa4cbfac5cd64c4867be8cae4cb4d0d51a12"
+    },
+    {
+      "name": "results-and-paper",
+      "description": "Close out experiment runs into typed research-graph nodes and 8-column measurement tables, author typed claim ledgers (Researchable Software standard), and compile arXiv-style reproduction reports where every number and vector figure is generated from artifacts.",
+      "url": "https://tnn1t1s.github.io/research-harness/skills/results-and-paper/SKILL.md",
+      "sha256": "7cd878c62c7ef1bec4d2545f49e0fb03a18544f7868e95488f9921c4bbc73015"
+    }
+  ]
+}
