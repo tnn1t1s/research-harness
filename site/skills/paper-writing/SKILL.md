@@ -22,7 +22,7 @@ reports/<NN>-<slug>/
 
 ## Workflow
 
-1. **Read before writing.** Read `claims.md`, the study's `research/README.md` (or `research graph view <study>/research --open`), and the run artifacts the claims cite. If a claim the paper needs has no artifact, it is a hypothesis or an open question; record it as such in the ledger and in Limitations. Writing a paper does not authorize new experiments.
+1. **Read before writing.** Read `claims.md`, the study's `research/README.md` (or `research graph view <study>/research --open`), and the run artifacts the claims cite. If a claim the paper needs has no artifact, it is a hypothesis or an open question; record it as such in the ledger and in Limitations. Writing a paper does not authorize new experiments. In a reproduction report, report only what the source reports: every deviation from it is stated as a failure, and no analysis or claim the source does not make appears in the report.
 2. **Agree the decisions that belong to the author.** Ask for these, and don't assume them: the format or venue, the title and author list, and anything that publishes the paper (an arXiv upload, a submission, a public post). Everything else is a drafting choice: make it and flag it with the draft.
 3. **Pick a template and copy it whole.** Copy one directory from [templates/](./templates/) into `reports/<NN>-<slug>/paper/`, plus [templates/figures.py](./templates/figures.py):
 
@@ -63,6 +63,6 @@ Copy the new artifacts into `data/` and rerun `build_paper.sh`. Every number, ta
 
 ## Worked example
 
-`examples/casi-ridge-repro/paper/` in the research-harness repository: a three-page preprint reproducing Table 7.3 of Efron and Hastie (2016) and reporting one preregistered experiment, built by the walkthrough from its own run artifacts.
+`examples/casi-ridge-repro/paper/` in the research-harness repository: a short preprint reproducing Table 7.3 of Efron and Hastie (2016) and nothing beyond it, built by the walkthrough from its own run artifacts.
 
 Distilled from the `ml-paper-writing` (MIT, Orchestra Research), `paper-build`, `arxiv-paper-builder`, `technical-writing`, and `anti-ai-slop-writing` skills.

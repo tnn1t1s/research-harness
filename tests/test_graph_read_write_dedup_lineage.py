@@ -106,18 +106,18 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
     mod.run_walkthrough(ws, artifact_cache=ARTIFACT_CACHE)
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
 
-    # 1. Trace upstream and downstream lineage from E-ridge-cv10
-    lin = trace_lineage(res_dir, "E-ridge-cv10")
-    assert lin["focus"]["id"] == "E-ridge-cv10"
-    assert [a["node"]["id"] for a in lin["upstream_ancestors"]] == ["Q-ridge-out-of-sample"]
+    # 1. Trace upstream and downstream lineage from E-table73-repro
+    lin = trace_lineage(res_dir, "E-table73-repro")
+    assert lin["focus"]["id"] == "E-table73-repro"
+    assert [a["node"]["id"] for a in lin["upstream_ancestors"]] == ["Q-table73-reproduces"]
     # The report artifact describes both the experiment and the finding, so it appears downstream of each.
-    assert {d["node"]["id"] for d in lin["downstream_descendants"]} == {"F-ridge-cv10", "A-ridge-repro-report"}
+    assert {d["node"]["id"] for d in lin["downstream_descendants"]} == {"F-table73-repro", "A-ridge-repro-report"}
 
-    # Trace downstream from Q-ridge-out-of-sample through E- to F- (and the report)
-    q_lin = trace_lineage(res_dir, "Q-ridge-out-of-sample")
+    # Trace downstream from Q-table73-reproduces through E- to F- (and the report)
+    q_lin = trace_lineage(res_dir, "Q-table73-reproduces")
     desc_ids = [d["node"]["id"] for d in q_lin["downstream_descendants"]]
-    assert desc_ids[0] == "E-ridge-cv10"
-    assert set(desc_ids) == {"E-ridge-cv10", "F-ridge-cv10", "A-ridge-repro-report"}
+    assert desc_ids[0] == "E-table73-repro"
+    assert set(desc_ids) == {"E-table73-repro", "F-table73-repro", "A-ridge-repro-report"}
 
     # 2. Add a dead-end branch and an open in-flight branch, verify status & search warn against duplicate work
     dead_e = res_dir / "nodes" / "E-negative-lambda-divergence.md"
@@ -128,7 +128,7 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
         "title: Test negative regularization penalty lambda=-0.5 under collinearity\n"
         "date: 2026-12-11\n"
         "status: dead-end\n"
-        "builds_on: [F-ridge-cv10]\n"
+        "builds_on: [F-table73-repro]\n"
         "# closeout: no new finding - negative penalty destabilizes near-singular Gram matrix\n"
         "# closeout: no new question - branch closed\n"
         "question: Does negative lambda reduce bias without exploding variance?\n"
@@ -144,7 +144,7 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
         "title: Generalized cross-validation (GCV) selection of lambda on the diabetes data\n"
         "date: 2026-12-11\n"
         "status: open\n"
-        "builds_on: [F-ridge-cv10]\n"
+        "builds_on: [F-table73-repro]\n"
         "question: Does GCV match fixed lambda=2.0 within 10% MSE?\n"
         "prediction: GCV MSE ratio <= 0.08\n"
         "runs: [exp-gcv-1]\n"
@@ -232,7 +232,7 @@ def test_bidirectional_hosted_graph_sync_pull_search_and_conflict(
         assert graph_cli.main(["pull", "--prefix", "amc-study/", "--json"]) == 0
         pulled = json.loads(capsys.readouterr().out)
         keys = {r["key"] for r in pulled}
-        assert "amc-study/studies/ridge-repro/nodes/F-ridge-cv10" in keys
+        assert "amc-study/studies/ridge-repro/nodes/F-table73-repro" in keys
         assert "amc-study/studies/peer-s2/nodes/E-peer-sahi-tiling" in keys
 
         # 4. Anti-duplication search with `--include-remote` catches the peer's in-flight run!

@@ -13,6 +13,7 @@ Use this playbook to reproduce a published paper or run an empirical study from 
 2. **Interactive single-sweep execution:** Run one preregistered calibration or experiment at a time. When a run finishes, report the measured numbers against the preregistered target, state the single recommended next step, and wait for the researcher's decision. Never launch follow-up GPU sweeps autonomously.
 3. **Evidence before claims:** Every citation is fetched programmatically via `research papers`; every job spec is locked in git before execution via `research prereg`; every reported number is read by script from a returned run artifact with a SHA-256 manifest.
 4. **Preserve negative runs and repairs:** Never rewrite git history or delete a failed run. Record refuted predictions in the research graph and register repairs prospectively as new versioned specs (`v2`, `v3`).
+5. **A reproduction is scoped to the paper:** The targets are the values the paper reports, with the method it describes. Any deviation is a failed reproduction, not an extension: a reproduced value outside its preregistered tolerance, a changed method or parameter, or an analysis or claim the paper does not make. Record the failure as a `refuted` experiment and say so in the report. An idea for an analysis beyond the paper goes into the graph as a `parked` question for separate work; it is not run, and it does not appear in the reproduction report.
 
 ## Quick Readiness & Initialization
 
@@ -36,7 +37,7 @@ Load each step's dedicated skill when you reach it:
 
 ### Step 2: Calibration & Preregistration (`preregister-study` + `research-graph` skills)
 - Commit `src/` + `research/calibration/plan.json`, commit the calibration registration, run calibration via `research bench`, and commit reproduced observations + an accepted `research/calibration/assessment.json`.
-- For each experiment, commit `nodes/Q-...md`, `nodes/E-...md` (`status: open`, `prediction:`, and `builds_on:` or `motivated_by:` anchor), and `registrations/<run>.json`.
+- For a reproduction, the reproduction itself is the preregistered experiment: commit `nodes/Q-...md` and `nodes/E-...md` (`status: open`, `prediction:` that every target falls within tolerance, `runs:` naming the calibration run) with the calibration plan, before the run. For a study beyond reproduction, commit each experiment's `nodes/Q-...md`, `nodes/E-...md` (`status: open`, `prediction:`, and `builds_on:` or `motivated_by:` anchor), and `registrations/<run>.json`.
 - Verify with `research prereg check specs/<spec>.json` (and `research graph sync` if sharing a hosted workspace so peers see the `open` run).
 
 ### Step 3: GPU Execution (`gpu-experiment` skill)
