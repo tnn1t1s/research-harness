@@ -33,15 +33,31 @@ max_collect_bytes = 16777216
 Verify connectivity before submitting: `ssh -i ~/.ssh/id_ed25519 ubuntu@203.0.113.25 nvidia-smi`.
 
 ### 3. Medios GPU Cluster (`deploy/medios-gpu.toml`)
-Use when scheduling onto a Medios HTTP v1 resource controller:
+Use when the user gives you a Medios controller URL (for example, *"Medios controller is running on `http://172.31.10.5:5150`"*).
+
+**Always query `GET_NODES` on the controller before writing `deploy/medios-gpu.toml` or sizing a job spec** so you never guess wrong CPU/RAM headroom, GPU metadata labels, or containerizer mode:
+
+```sh
+curl -fsSL -X POST http://<controller-host>:5150/api/v1 \
+  -H 'Content-Type: application/json' \
+  -d '{"type":"GET_NODES"}' | python3 -m json.tool
+```
+
+Map the active node's `GET_NODES` fields directly into your config and spec:
+- **`containerizer`:** Read `containerizer` from `node_info.attributes` (`"medios"` or `"docker_shell"`).
+- **`host_attribute`:** If `node_info.attributes` advertises a `gpu` attribute (e.g. `gpu = "l4"`, `"gb10"`, `"a100"`), set `host_attribute = "gpu:<value>"`; otherwise omit `host_attribute`.
+- **`cpus` and `mem` in `specs/*.json`:** Set strictly `<=` the node's advertised `SCALAR` `cpus` and `mem` in `total_resources` (cloud GPU nodes reserve host headroom, e.g. an 8-vCPU / 32 GiB `g6.2xlarge` typically offers `cpus = 6` and `mem = 24576`; asking for `8` will decline every offer).
+- **`gpu_metadata` in `specs/*.json`:** Medios matches resource metadata by exact equality. If the `gpus` entry in `total_resources` carries `metadata.labels` (e.g. `[{"key": "class", "value": "l4"}]`), copy those exact labels into `spec["gpu_metadata"]`; if `gpus` has no metadata, omit `gpu_metadata`.
+- **`user` and `node_work_dir`:** `user` must exist on the worker OS (`"root"` or `"ubuntu"` on Linux cloud GPU nodes; a nonexistent user fails immediately). Standard `medios-gpu` nodes use `node_work_dir = "/var/lib/medios-gpu/node-live"` (stock Medios nodes use `"/var/lib/medios-node"`).
+- **Network reachability:** `research bench` talks to both `controller` (`:5150`) and each worker's `offer.url` (`http://<worker-ip>:5051`) via `READ_FILE` to collect artifacts, so run `research bench` from a host that can reach both (such as the controller node itself or inside the same VPC/Tailnet).
 
 ```toml
 backend = "medios"
-controller = "http://127.0.0.1:5150"
+controller = "http://<controller-host>:5150"
 node_work_dir = "/var/lib/medios-gpu/node-live"
 containerizer = "medios"
 framework_name = "research-bench"
-user = "ubuntu"
+user = "root"
 principal = "run:research-bench"
 role = "*"
 host_attribute = "gpu:l4"
