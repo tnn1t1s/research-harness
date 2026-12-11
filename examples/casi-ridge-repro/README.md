@@ -30,6 +30,8 @@ front matter permits personal use only.
    `measurements/E-ridge-cv10.tsv`, `F-ridge-cv10.md` and
    `reports/01-ridge-repro/claims.md` fifth, then checks prediction ordering
    against git history, run manifests, and the generated lineage blocks.
+   Finally writes `preview/ridge-repro-graph.html`, a page showing the graph
+   (`research graph view`).
 
 Run it on the local backend:
 

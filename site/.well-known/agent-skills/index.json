@@ -6,7 +6,7 @@
       "name": "research-graph",
       "description": "Read and write the local git and shared hosted research graph to prevent duplicate experiments, trace upstream/downstream lineage, commit pre-run predictions, close out findings and open questions, and pass mechanical graph audits. Use BEFORE proposing any hypothesis or experiment, BEFORE starting a run, and IMMEDIATELY AFTER every run finishes.",
       "url": "https://tnn1t1s.github.io/research-harness/skills/research-graph/SKILL.md",
-      "sha256": "0a327a5db4892fcb90243d142a1ff403df129a6185ad955a501a1813a644078c"
+      "sha256": "6738aa49c8f2368df7ff09728378c3312e35c7701ff1fb3981c7e66800f58633"
     },
     {
       "name": "research-mode",

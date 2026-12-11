@@ -116,9 +116,25 @@ Rules:
     uv run --directory /tmp/research-harness-check python examples/casi-ridge-repro/run_walkthrough.py --workspace "$PWD/research-harness-demo"
     rm -rf /tmp/research-harness-check
 
-4. Summarize what passed (`research papers verify`, `research prereg check`,
-   `research bench run`, and `research graph check`) and ask the researcher
-   for the DOI, arXiv ID, or title of the paper they want to reproduce.
+4. Show the researcher what the walkthrough produced. Its last output is a JSON
+   summary; use the paths and numbers in it.
+
+   a. The paper. Give the path in `paper_pdf` and open it (on macOS, `open <path>`).
+      Point them at Table 7.3 on book page 100 (PDF page 118): the 20 ridge and
+      OLS coefficients that were reproduced.
+   b. What happened, in a few sentences: all 20 coefficients reproduced (give
+      `calibration_max_abs_deviation` and the 0.05 tolerance); the experiment's
+      prediction was committed before it ran; its result (`experiment_ols_cv_mse`,
+      `experiment_ridge_cv_mse`, `experiment_ratio`, `supported`); and which
+      backend ran it (`backend_config`). The claim ledger is at `claims`.
+   c. The research graph. Open the HTML file in `graph_view` in their browser
+      (on macOS, `open <path>`). It shows the question, the experiment and the
+      finding, with their links; clicking a node shows its prediction, result
+      and measurements. For any study later: `research graph view
+      <study>/research --open`.
+
+5. Ask the researcher for the DOI, arXiv ID, or title of the paper they want to
+   reproduce next.
 """
     (site_dir / "try.txt").write_text(try_txt)
     return index_payload
