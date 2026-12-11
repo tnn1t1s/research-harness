@@ -84,17 +84,19 @@ def build_site(base_url: str, repo_slug: str, site_dir: Path = SITE_DIR) -> dict
     try_txt = f"""research-harness: setup instructions for a coding agent.
 
 You will install the research-harness CLI and agent skills in user space, verify
-readiness with `research doctor`, run the domain-neutral toy paper reproduction
-end-to-end (paper collection -> git preregistration -> execution -> typed research
+readiness with `research doctor`, run the example reproduction of a published
+table (paper collection -> git preregistration -> execution -> typed research
 graph check), and then ask the researcher which paper they want to reproduce next.
 
 Rules:
 - User space only. Never use sudo or alter system Python.
 - Keep work clean and report each stage concisely.
 
-1. Install the CLI via uv (installing uv first if missing):
+1. Install the CLI via uv (installing uv first if missing). uv puts tools in
+   ~/.local/bin; the export makes them reachable from this shell:
 
     command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | sh
+    export PATH="$HOME/.local/bin:$PATH"
     uv tool install --force git+https://github.com/{repo_slug}.git
 
 2. Install the modular agent skills into the current workspace:
@@ -104,11 +106,14 @@ Rules:
    (If Node/npx is unavailable, clone https://github.com/{repo_slug}.git to a temporary
    directory and copy its `skills/*` folders into `.agents/skills/`.)
 
-3. Verify the installation and run the 5-second toy reproduction walkthrough:
+3. Verify the installation and run the reproduction walkthrough. It downloads
+   about 9 MB (the book PDF and its data) and takes a few seconds after that.
+   `uv run` executes it in the clone's own environment, which has the
+   dependencies the walkthrough imports:
 
     research doctor
     git clone --depth 1 https://github.com/{repo_slug}.git /tmp/research-harness-check
-    python3 /tmp/research-harness-check/examples/toy-ridge-repro/run_walkthrough.py --workspace ./toy-repro-demo
+    uv run --directory /tmp/research-harness-check python examples/toy-ridge-repro/run_walkthrough.py --workspace "$PWD/research-harness-demo"
     rm -rf /tmp/research-harness-check
 
 4. Summarize what passed (`research papers verify`, `research prereg check`,

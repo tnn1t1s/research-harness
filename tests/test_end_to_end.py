@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from examples_loader import load_walkthrough_module
+from examples_loader import ARTIFACT_CACHE, load_walkthrough_module
 from research_bench import cli as bench_cli
 from research_bench.preregistration import CalibrationError, spec_digest, validate_preregistration
 from research_harness import cli as root_cli
@@ -20,14 +20,14 @@ from research_papers.catalog import verify_collection
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_end_to_end_toy_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     mod = load_walkthrough_module()
-    ws = tmp_path / "toy-ws"
-    summary = mod.run_walkthrough(ws)
+    ws = tmp_path / "demo-ws"
+    summary = mod.run_walkthrough(ws, artifact_cache=ARTIFACT_CACHE)
 
+    assert summary["calibration_max_abs_deviation"] <= mod.CELL_TOLERANCE
     assert summary["supported"] is True
-    assert abs(summary["calibration_ratio"] - 0.3866) <= 0.005
-    assert summary["experiment_ratio"] <= 0.25
+    assert summary["experiment_ratio"] <= 1.0
 
     # Export portable JSON graph and dry-run sync keys
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
@@ -40,9 +40,9 @@ def test_end_to_end_toy_walkthrough_and_secret_redaction(tmp_path: Path, monkeyp
     assert graph_cli.main(["sync", str(res_dir), "--outbox", str(tmp_path / "outbox.json"), "--dry-run"]) == 0
 
     # Test fail-closed gate: tampering with spec command after registration must be rejected
-    exp_spec_path = ws / "studies" / "01-ridge-repro" / "specs" / "exp-rho98.json"
+    exp_spec_path = ws / "studies" / "01-ridge-repro" / "specs" / "exp-cv10.json"
     tampered = json.loads(exp_spec_path.read_text())
-    tampered["command"] = "python3 eval_ridge.py --rho 0.50 --lam 2.0 --out exp_report.json"
+    tampered["command"] = tampered["command"].replace("--lam 0.1", "--lam 0.5")
     with pytest.raises(CalibrationError, match="spec differs from preregistered"):
         validate_preregistration(tampered, spec_dir=exp_spec_path.parent)
 
@@ -107,10 +107,10 @@ def test_end_to_end_toy_walkthrough_and_secret_redaction(tmp_path: Path, monkeyp
 def test_fail_closed_paper_checksum_and_same_commit_prediction(tmp_path: Path) -> None:
     mod = load_walkthrough_module()
     ws = tmp_path / "neg-ws"
-    mod.run_walkthrough(ws)
+    mod.run_walkthrough(ws, artifact_cache=ARTIFACT_CACHE)
 
     # 1. Tampering with a staged paper file must fail `research-papers verify`
-    staged_csv = ws / "papers" / "hoerl1970-ridge" / "table1_csv.csv"
+    staged_csv = ws / "papers" / mod.PAPER_ID / "diabetes.csv"
     staged_csv.write_text("corrupted,data\n")
     errs = verify_collection(ws / "papers")
     assert any("SHA-256 mismatch" in e for e in errs)
@@ -127,14 +127,14 @@ def test_fail_closed_paper_checksum_and_same_commit_prediction(tmp_path: Path) -
         "status: supported\n"
         "question: Did prediction come first?\n"
         "prediction: ratio <= 0.5\n"
-        "runs: [exp-rho98-1]\n"
+        "runs: [exp-cv10-1]\n"
         "result: Should fail prediction-before-measurement check.\n"
         "---\n\nBody.\n"
     )
     bad_m = res_dir / "measurements" / "E-retroactive.tsv"
     bad_m.write_text(
         "suite\tdataset\ttier\tmetric\tvalue\tunit\tcondition\trun\n"
-        "s\td\tt\tm\t0.1\tratio\tc\texp-rho98-1\n"
+        "s\td\tt\tm\t0.1\tratio\tc\texp-cv10-1\n"
     )
     subprocess.run(["git", "-C", str(ws), "add", "-A"], check=True)
     subprocess.run(

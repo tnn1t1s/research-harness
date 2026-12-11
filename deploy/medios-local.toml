@@ -1,0 +1,18 @@
+# Execution on a single-machine Medios cluster started by the Medios quick-start
+# (controller on 127.0.0.1:5050, node work dir /tmp/medios-node).
+#
+# `user` is not set here: tasks run as the account named by it, so add it
+# yourself before use, e.g.  echo "user = \"$(id -un)\"" >> medios-local.toml
+# research-bench refuses this file until `user` is present.
+backend = "medios"
+controller = "http://127.0.0.1:5050"
+node_work_dir = "/tmp/medios-node"
+containerizer = "medios"
+
+framework_name = "research-bench"
+principal = "run:research-bench"
+role = "*"
+
+failover_timeout_s = 86400.0
+request_deadline_s = 3600.0
+max_collect_bytes = 16777216

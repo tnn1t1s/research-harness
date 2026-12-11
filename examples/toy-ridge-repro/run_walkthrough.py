@@ -1,14 +1,26 @@
 #!/usr/bin/env python3
-"""Domain-neutral end-to-end toy paper reproduction walkthrough.
+"""End-to-end reproduction of a published ridge regression table.
 
-Reproduces a synthetic collinear Ridge vs. OLS shrinkage result inspired by
-Hoerl & Kennard (1970, Technometrics 12(1):55-67) using zero external data downloads,
-exercising all four stages of `research-harness` in a real multi-commit git workspace:
+Reproduces Table 7.3 of Efron & Hastie, "Computer Age Statistical Inference"
+(Cambridge University Press, 2016): ordinary least squares and ridge
+(lambda = 0.1) coefficients on the 442-patient diabetes data. It then runs one
+preregistered experiment the book does not report: 10-fold cross-validated
+prediction error of the same two fits.
 
-  1. Paper collection (`research papers`): verified manifest, checksummed reference table, target claim
-  2. Calibration & preregistration (`research prereg`): strict git-ancestry commits
-  3. Execution (`research bench`): local sandbox run with host/GPU probe, secret redaction, SHA-256 manifest
-  4. Typed research graph & claim ledger (`research graph`): Q/E/F nodes, 8-column TSV, Mermaid lineage
+The walkthrough exercises all four stages of `research-harness` in a real
+multi-commit git workspace:
+
+  1. Paper collection (`research papers`): the book PDF and the diabetes data,
+     downloaded from the authors' site and checked against pinned SHA-256
+     digests, plus 20 target claims read from Table 7.3
+  2. Calibration and preregistration (`research prereg`): strict git-ancestry commits
+  3. Execution (`research bench`): the configured backend (`local` by default,
+     or any `deploy/*.toml` passed with `--deploy`)
+  4. Typed research graph and claim ledger (`research graph`)
+
+The PDF and the data are not redistributed with this repository; the book's
+front matter permits personal use only. They are downloaded into the
+workspace on each run (about 9 MB).
 """
 
 from __future__ import annotations
@@ -19,6 +31,7 @@ import json
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 HARNESS_ROOT = Path(__file__).resolve().parent.parent.parent
@@ -31,78 +44,129 @@ from research_harness.cli import run_init
 from research_lineage import cli as graph_cli
 from research_papers import cli as papers_cli
 
+PAPER_ID = "efron2016-casi"
+
+# Observation: the authors' site links the PDF through this Google Drive URL
+# (hastie.su.domains/CASI/order.html, "Download PDF"); the digest is of the
+# corrected printing of March 5, 2021, fetched 2026-12-11.
+PDF_URL = "https://drive.google.com/uc?export=download&id=1--hEc7dt-bfMxF-qhKsPuDxDEVJzLalS"
+PDF_SHA256 = "b9452a7e64809f003bf751bf942611c754d0c49c47615bcdd96e29eb560aa5fd"
+DATA_URL = "https://hastie.su.domains/CASI_files/DATA/diabetes.csv"
+DATA_SHA256 = "4c376aa92f55b7ed32545a4276bd7a6a2debafd38a14e1a01c3f2cfc46b0f5a1"
+
+PREDICTORS = ("age", "sex", "bmi", "map", "tc", "ldl", "hdl", "tch", "ltg", "glu")
+
+# Observation: Table 7.3, book p.100, columns beta-hat(0) and beta-hat(0.1),
+# read from the rendered page (text extraction drops the minus signs).
+TABLE_7_3 = {
+    "age": (-10.0, 1.3),
+    "sex": (-239.8, -207.2),
+    "bmi": (519.8, 489.7),
+    "map": (324.4, 301.8),
+    "tc": (-792.2, -83.5),
+    "ldl": (476.7, -70.8),
+    "hdl": (101.0, -188.7),
+    "tch": (177.1, 115.7),
+    "ltg": (751.3, 443.8),
+    "glu": (67.6, 86.7),
+}
+RIDGE_LAMBDA = 0.1  # Observation: the lambda of Table 7.3's beta-hat(0.1) column.
+# Invariant: the table prints one decimal, so a correct reproduction rounds to
+# the printed value; half a unit in the last printed digit.
+CELL_TOLERANCE = 0.05
+CV_FOLDS = 10  # Default: conventional fold count; observation i goes to fold i mod 10.
+COLUMNS = (("b0", "beta_hat_0", 0), ("b01", "beta_hat_0.1", 1))
+
 EVAL_SCRIPT = '''#!/usr/bin/env python3
-"""Pure-stdlib synthetic collinear linear model: OLS vs Ridge parameter MSE."""
-import argparse, json, math, random
+"""Ridge regression on the CASI diabetes data, Python standard library only.
 
-def matmul_xt_x(X):
-    n, p = len(X), len(X[0])
-    return [[sum(X[i][j] * X[i][k] for i in range(n)) for k in range(p)] for j in range(p)]
+Scaling follows Efron & Hastie (2016) eq. 7.35: each predictor is centered and
+scaled to unit Euclidean norm, and the response is centered.
+"""
+import argparse, csv, json
 
-def matvec_xt_y(X, y):
-    n, p = len(X), len(X[0])
-    return [sum(X[i][j] * y[i] for i in range(n)) for j in range(p)]
+NAMES = ("age", "sex", "bmi", "map", "tc", "ldl", "hdl", "tch", "ltg", "glu")
 
-def solve_linear(A, b):
+
+def load(path):
+    with open(path, newline="") as f:
+        rows = list(csv.reader(f))
+    header = rows[0]
+    idx = [header.index(n) for n in NAMES]
+    yi = header.index("prog")
+    X = [[float(r[i]) for i in idx] for r in rows[1:]]
+    y = [float(r[yi]) for r in rows[1:]]
+    return X, y
+
+
+def solve(A, b):
     p = len(b)
     M = [row[:] + [b[i]] for i, row in enumerate(A)]
-    for col in range(p):
-        piv = max(range(col, p), key=lambda r: abs(M[r][col]))
-        M[col], M[piv] = M[piv], M[col]
-        div = M[col][col]
-        for j in range(col, p + 1):
-            M[col][j] /= div
+    for c in range(p):
+        piv = max(range(c, p), key=lambda r: abs(M[r][c]))
+        M[c], M[piv] = M[piv], M[c]
+        d = M[c][c]
+        M[c] = [v / d for v in M[c]]
         for r in range(p):
-            if r != col:
-                factor = M[r][col]
-                for j in range(col, p + 1):
-                    M[r][j] -= factor * M[col][j]
+            if r != c:
+                f = M[r][c]
+                M[r] = [a - f * m for a, m in zip(M[r], M[c])]
     return [M[i][p] for i in range(p)]
 
-def run_trials(rho: float, lam: float, trials: int = 200, n: int = 40, seed: int = 1970):
-    rng = random.Random(seed)
-    beta_true = [1.0, 1.0, 1.0, 1.0]
-    p = len(beta_true)
-    ols_err, ridge_err = 0.0, 0.0
-    s_shared = math.sqrt(rho)
-    s_indep = math.sqrt(1.0 - rho)
-    for _ in range(trials):
-        X, y = [], []
-        for _i in range(n):
-            z = rng.gauss(0.0, 1.0)
-            row = [s_shared * z + s_indep * rng.gauss(0.0, 1.0) for _j in range(p)]
-            eps = rng.gauss(0.0, 1.0)
-            X.append(row)
-            y.append(sum(row[j] * beta_true[j] for j in range(p)) + eps)
-        xtx = matmul_xt_x(X)
-        xty = matvec_xt_y(X, y)
-        b_ols = solve_linear(xtx, xty)
-        xtx_reg = [[xtx[j][k] + (lam if j == k else 0.0) for k in range(p)] for j in range(p)]
-        b_ridge = solve_linear(xtx_reg, xty)
-        ols_err += sum((b_ols[j] - beta_true[j]) ** 2 for j in range(p))
-        ridge_err += sum((b_ridge[j] - beta_true[j]) ** 2 for j in range(p))
-    ols_mse = ols_err / trials
-    ridge_mse = ridge_err / trials
-    return {
-        "rho": rho,
-        "lambda": lam,
-        "trials": trials,
-        "n": n,
-        "ols_beta_mse": round(ols_mse, 6),
-        "ridge_beta_mse": round(ridge_mse, 6),
-        "mse_ratio_ridge_over_ols": round(ridge_mse / ols_mse, 6),
-    }
+
+def fit(X, y, lam):
+    """Return (column means, column norms, y mean, coefficients on the scaled predictors)."""
+    n, p = len(X), len(X[0])
+    means = [sum(r[j] for r in X) / n for j in range(p)]
+    norms = [sum((r[j] - means[j]) ** 2 for r in X) ** 0.5 for j in range(p)]
+    Z = [[(r[j] - means[j]) / norms[j] for j in range(p)] for r in X]
+    ybar = sum(y) / n
+    yc = [v - ybar for v in y]
+    S = [[sum(z[a] * z[b] for z in Z) + (lam if a == b else 0.0) for b in range(p)] for a in range(p)]
+    Zty = [sum(z[a] * yc[i] for i, z in enumerate(Z)) for a in range(p)]
+    return means, norms, ybar, solve(S, Zty)
+
+
+def predict(model, row):
+    means, norms, ybar, beta = model
+    return ybar + sum(beta[j] * (row[j] - means[j]) / norms[j] for j in range(len(beta)))
+
+
+def table(X, y, lam):
+    b0 = fit(X, y, 0.0)[3]
+    bl = fit(X, y, lam)[3]
+    return {"lambda": lam, "n": len(y), "beta_hat_0": dict(zip(NAMES, b0)), "beta_hat_lambda": dict(zip(NAMES, bl))}
+
+
+def cv(X, y, lam, folds):
+    sse = {"ols": 0.0, "ridge": 0.0}
+    for k in range(folds):
+        train = [i for i in range(len(y)) if i % folds != k]
+        test = [i for i in range(len(y)) if i % folds == k]
+        Xt, yt = [X[i] for i in train], [y[i] for i in train]
+        for label, l in (("ols", 0.0), ("ridge", lam)):
+            m = fit(Xt, yt, l)
+            sse[label] += sum((y[i] - predict(m, X[i])) ** 2 for i in test)
+    n = len(y)
+    ols, ridge = sse["ols"] / n, sse["ridge"] / n
+    return {"lambda": lam, "folds": folds, "n": n, "ols_cv_mse": ols, "ridge_cv_mse": ridge,
+            "mse_ratio_ridge_over_ols": ridge / ols}
+
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--rho", type=float, required=True)
-    ap.add_argument("--lam", type=float, default=2.0)
+    ap.add_argument("mode", choices=["table", "cv"])
+    ap.add_argument("--data", required=True)
+    ap.add_argument("--lam", type=float, required=True)
+    ap.add_argument("--folds", type=int, default=10)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
-    res = run_trials(rho=args.rho, lam=args.lam)
+    X, y = load(args.data)
+    res = table(X, y, args.lam) if args.mode == "table" else cv(X, y, args.lam, args.folds)
     with open(args.out, "w") as f:
         json.dump(res, f, indent=2)
-    print(f"rho={args.rho} ols_mse={res['ols_beta_mse']:.4f} ridge_mse={res['ridge_beta_mse']:.4f} ratio={res['mse_ratio_ridge_over_ols']:.4f}")
+    print(json.dumps(res))
+
 
 if __name__ == "__main__":
     main()
@@ -118,19 +182,15 @@ def _git_commit_all(repo: Path, msg: str) -> str:
     _git(
         repo,
         "-c",
-        "user.name=Research Harness Toy",
+        "user.name=Research Harness Demo",
         "-c",
-        "user.email=toy@example.org",
+        "user.email=demo@example.org",
         "commit",
         "-q",
         "-m",
         msg,
     )
-    return (
-        subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"])
-        .decode()
-        .strip()
-    )
+    return subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]).decode().strip()
 
 
 def _ref(repo: Path, path: Path) -> dict[str, str]:
@@ -140,45 +200,70 @@ def _ref(repo: Path, path: Path) -> dict[str, str]:
     }
 
 
-def run_walkthrough(workspace: Path) -> dict:
+def _source(url: str, sha256: str, name: str, cache: Path | None) -> str:
+    """Where `research papers add` should stage an artifact from.
+
+    Without a cache this is the URL itself. With a cache, the file is downloaded
+    once into it (by digest) and the local copy is staged; `research papers`
+    still checks the digest either way.
+    """
+    if cache is None:
+        return url
+    cache.mkdir(parents=True, exist_ok=True)
+    path = cache / f"{sha256}-{name}"
+    if not path.is_file():
+        req = urllib.request.Request(url, headers={"User-Agent": "research-harness-demo", "Accept": "*/*"})
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = resp.read()
+        if hashlib.sha256(data).hexdigest() != sha256:
+            raise SystemExit(f"{url}: SHA-256 mismatch, expected {sha256}")
+        path.write_bytes(data)
+    return str(path)
+
+
+def _suite(column: str, name: str) -> str:
+    return f"t73-{column}-{name}"
+
+
+def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache: Path | None = None) -> dict:
     workspace = workspace.resolve()
     if workspace.exists():
         shutil.rmtree(workspace)
 
-    # 0. Initialize workspace layout
-    assert run_init(workspace, study_id="ridge-repro", title="Toy Ridge Shrinkage Reproduction") == 0
+    # 0. Initialize the workspace layout and pick the execution backend.
+    assert run_init(workspace, study_id="ridge-repro", title="Ridge Regression on the Diabetes Data (CASI Table 7.3)") == 0
     study_dir = workspace / "studies" / "01-ridge-repro"
     res_dir = study_dir / "research"
     papers_dir = workspace / "papers"
     state_dir = workspace / "runs" / "ridge-repro"
-    cfg_path = workspace / "deploy" / "local.toml"
+    if deploy is None:
+        cfg_path = workspace / "deploy" / "local.toml"
+    else:
+        deploy = deploy.resolve()
+        if not deploy.is_file():
+            raise SystemExit(f"--deploy: {deploy} is not a file")
+        cfg_path = workspace / "deploy" / deploy.name
+        shutil.copyfile(deploy, cfg_path)
 
-    # 1. Stage 1: Paper Collection (verified local manifest + checksummed reference table)
-    ref_table_csv = workspace / "hoerl1970_synthetic_table.csv"
-    ref_table_csv.write_text("suite,rho,lambda,published_mse_ratio\ncollinear-rho90,0.90,2.0,0.3866\n")
-    ref_table_sha = digest(ref_table_csv.read_bytes())
-
-    paper_manifest = workspace / "hoerl1970_manifest.json"
-    paper_manifest.write_text(
+    # 1. Paper collection: book PDF and data from the authors' site, digests pinned.
+    manifest = workspace / "casi_manifest.json"
+    manifest.write_text(
         json.dumps(
             {
-                "id": "hoerl1970-ridge",
-                "title": "Ridge Regression: Biased Estimation for Nonorthogonal Problems",
-                "authors": ["Hoerl, Arthur E.", "Kennard, Robert W."],
-                "year": 1970,
-                "venue": "Technometrics",
-                "identifiers": {"doi": "10.1080/00401706.1970.10488634"},
+                "id": PAPER_ID,
+                "title": "Computer Age Statistical Inference: Algorithms, Evidence, and Data Science",
+                "authors": ["Efron, Bradley", "Hastie, Trevor"],
+                "year": 2016,
+                "venue": "Cambridge University Press",
+                "identifiers": {"isbn": "9781107149892", "url": "https://hastie.su.domains/CASI/"},
                 "verified_sources": ["local_manifest"],
                 "bibtex": (
-                    "@article{hoerl1970_ridge,\n"
-                    "  title = {Ridge Regression: Biased Estimation for Nonorthogonal Problems},\n"
-                    "  author = {Hoerl, Arthur E. and Kennard, Robert W.},\n"
-                    "  journal = {Technometrics},\n"
-                    "  volume = {12},\n"
-                    "  number = {1},\n"
-                    "  pages = {55--67},\n"
-                    "  year = {1970},\n"
-                    "  doi = {10.1080/00401706.1970.10488634}\n"
+                    "@book{efron2016_casi,\n"
+                    "  title = {Computer Age Statistical Inference: Algorithms, Evidence, and Data Science},\n"
+                    "  author = {Efron, Bradley and Hastie, Trevor},\n"
+                    "  publisher = {Cambridge University Press},\n"
+                    "  year = {2016},\n"
+                    "  isbn = {9781107149892}\n"
                     "}"
                 ),
             },
@@ -190,307 +275,345 @@ def run_walkthrough(workspace: Path) -> dict:
             [
                 "add",
                 "--from-json",
-                str(paper_manifest),
+                str(manifest),
                 "--id",
-                "hoerl1970-ridge",
+                PAPER_ID,
                 "--file",
-                f"table1_csv={ref_table_csv}",
+                f"casi.pdf={_source(PDF_URL, PDF_SHA256, 'casi.pdf', artifact_cache)}",
                 "--sha256",
-                f"table1_csv={ref_table_sha}",
+                f"casi.pdf={PDF_SHA256}",
+                "--file",
+                f"diabetes.csv={_source(DATA_URL, DATA_SHA256, 'diabetes.csv', artifact_cache)}",
+                "--sha256",
+                f"diabetes.csv={DATA_SHA256}",
                 "--dir",
                 str(papers_dir),
             ]
         )
         == 0
     )
-    ref_table_csv.unlink()
-    paper_manifest.unlink()
+    manifest.unlink()
 
-    assert (
-        papers_cli.main(
-            [
-                "claim",
-                "hoerl1970-ridge",
-                "--claim-id",
-                "collinear-rho90-mse-ratio",
-                "--metric",
-                "mse_ratio_ridge_over_ols",
-                "--unit",
-                "ratio",
-                "--value",
-                "0.3866",
-                "--tolerance",
-                "0.015",
-                "--source",
-                "Synthetic benchmark table (rho=0.90, lambda=2.0, n=40, p=4)",
-                "--dir",
-                str(papers_dir),
-            ]
-        )
-        == 0
-    )
+    for column, metric, k in COLUMNS:
+        label = "beta-hat(0)" if k == 0 else f"beta-hat({RIDGE_LAMBDA})"
+        for name in PREDICTORS:
+            assert (
+                papers_cli.main(
+                    [
+                        "claim",
+                        PAPER_ID,
+                        "--claim-id",
+                        _suite(column, name),
+                        "--metric",
+                        metric,
+                        "--unit",
+                        "coefficient",
+                        "--value",
+                        str(TABLE_7_3[name][k]),
+                        "--tolerance",
+                        str(CELL_TOLERANCE),
+                        "--source",
+                        f"Table 7.3 (p.100), row {name}, column {label}",
+                        "--dir",
+                        str(papers_dir),
+                    ]
+                )
+                == 0
+            )
     assert papers_cli.main(["verify", "--dir", str(papers_dir)]) == 0
+    data_path = papers_dir / PAPER_ID / "diabetes.csv"
 
-    # 2. Commit 1: Candidate evaluation script + Calibration Plan
-    eval_py = study_dir / "src" / "eval_ridge.py"
+    # 2. Commit 1: evaluation script + calibration plan (one target per table cell).
+    eval_py = study_dir / "src" / "eval_casi_ridge.py"
     eval_py.write_text(EVAL_SCRIPT)
     eval_py.chmod(0o755)
+    candidate_sources = [{"path": eval_py.relative_to(workspace).as_posix(), "sha256": digest(eval_py.read_bytes())}]
+    uris = [
+        {"value": eval_py.as_uri(), "executable": True},
+        {"value": data_path.as_uri()},
+    ]
+    uri_sha256 = {"eval_casi_ridge.py": digest(eval_py.read_bytes()), "diabetes.csv": DATA_SHA256}
 
-    cal_spec_path = study_dir / "specs" / "cal-rho90.json"
+    cal_spec_path = study_dir / "specs" / "cal-table73.json"
     cal_spec = {
-        "name": "cal-rho90",
-        "command": "python3 eval_ridge.py --rho 0.90 --lam 2.0 --out cal_report.json",
+        "name": "cal-table73",
+        "command": f"python3 eval_casi_ridge.py table --data diabetes.csv --lam {RIDGE_LAMBDA} --out cal_report.json",
         "cpus": 1,
-        "mem": 512,
+        "mem": 256,
         "gpus": 0,
         "max_completion_s": 60,
-        "uris": [{"value": eval_py.as_uri(), "executable": True}],
-        "uri_sha256": {"eval_ridge.py": digest(eval_py.read_bytes())},
-        "input_regime": "synthetic_gaussian_n40_p4",
+        "uris": uris,
+        "uri_sha256": uri_sha256,
+        "input_regime": "casi_diabetes_n442_p10",
         "collect": ["cal_report.json"],
-        "provenance": {"study": "ridge-repro", "paper": "hoerl1970-ridge"},
-        "preregistration": "../research/registrations/cal-rho90.json",
+        "provenance": {"study": "ridge-repro", "paper": PAPER_ID},
+        "preregistration": "../research/registrations/cal-table73.json",
     }
     cal_sha = spec_digest(cal_spec)
 
     plan_path = res_dir / "calibration" / "plan.json"
+    targets = []
+    for column, metric, k in COLUMNS:
+        for name in PREDICTORS:
+            published = TABLE_7_3[name][k]
+            targets.append(
+                {
+                    "suite": _suite(column, name),
+                    "metric": metric,
+                    "unit": "coefficient",
+                    "protocol": (
+                        "Predictors centered and scaled to unit Euclidean norm, response centered (eq. 7.35); "
+                        f"beta-hat(lambda) = (S + lambda I)^-1 X'y (eq. 7.36), lambda = {0 if k == 0 else RIDGE_LAMBDA}"
+                    ),
+                    "acceptance_rule": f"abs(reproduced - {published}) <= {CELL_TOLERANCE}",
+                    "reference_identity": f"{PAPER_ID}:{_suite(column, name)}",
+                }
+            )
     plan = {
         "version": 1,
         "study": "ridge-repro",
-        "benchmark_snapshot": "synthetic-hoerl1970-seed1970@v1",
+        "benchmark_snapshot": f"casi-diabetes-csv@sha256:{DATA_SHA256[:12]}",
         "container_image_digest": "host:python3-stdlib",
-        "targets": [
-            {
-                "suite": "collinear-rho90",
-                "metric": "mse_ratio_ridge_over_ols",
-                "unit": "ratio",
-                "protocol": "200 Monte Carlo trials, n=40, p=4, rho=0.90, lambda=2.0, seed=1970",
-                "acceptance_rule": "abs(reproduced - 0.3866) <= 0.015",
-                "reference_identity": "hoerl1970-ridge:collinear-rho90-mse-ratio",
-            }
-        ],
-        "candidate_sources": [
-            {
-                "path": eval_py.relative_to(workspace).as_posix(),
-                "sha256": digest(eval_py.read_bytes()),
-            }
-        ],
+        "targets": targets,
+        "candidate_sources": candidate_sources,
         "calibration_spec_sha256": [cal_sha],
     }
     plan_path.write_text(json.dumps(plan, indent=2) + "\n")
-    c1 = _git_commit_all(workspace, "Commit 1: paper collection, eval script, and calibration plan")
+    c1 = _git_commit_all(workspace, "Commit 1: paper collection, evaluation script, and calibration plan")
 
-    # 3. Commit 2: Calibration Registration + Spec -> Run Calibration
+    # 3. Commit 2: calibration registration + spec, then run the calibration.
     cal_spec_path.write_text(json.dumps(cal_spec, indent=2) + "\n")
-    cal_reg_path = res_dir / "registrations" / "cal-rho90.json"
+    cal_reg_path = res_dir / "registrations" / "cal-table73.json"
     cal_reg = {
         "version": 1,
         "study": "ridge-repro",
         "kind": "calibration",
-        "hypothesis": "At rho=0.90 and lambda=2.0, Ridge/OLS beta MSE ratio matches reference 0.3866 within 0.015.",
-        "decision_rule": "Accept calibration if abs(mse_ratio_ridge_over_ols - 0.3866) <= 0.015.",
+        "hypothesis": "All 20 coefficients of Table 7.3 reproduce within half a unit of the printed last digit.",
+        "decision_rule": f"Accept calibration if every cell satisfies abs(reproduced - published) <= {CELL_TOLERANCE}.",
         "spec_sha256": cal_sha,
         "calibration_plan": _ref(workspace, plan_path),
     }
     cal_reg_path.write_text(json.dumps(cal_reg, indent=2) + "\n")
-    c2 = _git_commit_all(workspace, "Commit 2: preregister calibration spec cal-rho90")
+    c2 = _git_commit_all(workspace, "Commit 2: preregister calibration spec cal-table73")
 
     validate_preregistration(cal_spec, spec_dir=cal_spec_path.parent)
-    assert (
-        bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "submit", str(cal_spec_path), "--id", "cal-rho90-1"])
-        == 0
-    )
+    assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "submit", str(cal_spec_path), "--id", "cal-table73-1"]) == 0
     assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "run"]) == 0
 
-    cal_run_dirs = list((state_dir / "results" / "cal-rho90-1").iterdir())
+    cal_run_dirs = list((state_dir / "results" / "cal-table73-1").iterdir())
     assert len(cal_run_dirs) == 1
     cal_out = cal_run_dirs[0]
     cal_report = json.loads((cal_out / "cal_report.json").read_text())
-    assert abs(cal_report["mse_ratio_ridge_over_ols"] - 0.3866) <= 0.015
     cal_manifest_sha = hashlib.sha256((cal_out / "manifest.json").read_bytes()).hexdigest()
-
-    # 4. Commit 3: Reproduced Observation + Accepted Calibration Assessment
-    obs_path = res_dir / "calibration" / "obs-collinear-rho90.json"
-    obs = {
-        "study": "ridge-repro",
-        "suite": "collinear-rho90",
-        "metric": "mse_ratio_ridge_over_ols",
-        "unit": "ratio",
-        "value": cal_report["mse_ratio_ridge_over_ols"],
-        "manifest_sha256": cal_manifest_sha,
-        "candidate_sources": plan["candidate_sources"],
-        "provenance": {"run_id": "cal-rho90-1", "task_id": cal_out.name},
+    reproduced = {
+        "b0": cal_report["beta_hat_0"],
+        "b01": cal_report["beta_hat_lambda"],
     }
-    obs_path.write_text(json.dumps(obs, indent=2) + "\n")
+    deviations = {
+        _suite(column, name): abs(reproduced[column][name] - TABLE_7_3[name][k])
+        for column, _metric, k in COLUMNS
+        for name in PREDICTORS
+    }
+    max_dev = max(deviations.values())
+    accepted = max_dev <= CELL_TOLERANCE
 
+    # 4. Commit 3: one reproduced observation per cell + the calibration assessment.
+    obs_refs = []
+    anchors = []
+    for column, metric, k in COLUMNS:
+        for name in PREDICTORS:
+            suite = _suite(column, name)
+            obs_path = res_dir / "calibration" / f"obs-{suite}.json"
+            obs_path.write_text(
+                json.dumps(
+                    {
+                        "study": "ridge-repro",
+                        "suite": suite,
+                        "metric": metric,
+                        "unit": "coefficient",
+                        "value": reproduced[column][name],
+                        "manifest_sha256": cal_manifest_sha,
+                        "candidate_sources": candidate_sources,
+                        "provenance": {"run_id": "cal-table73-1", "task_id": cal_out.name},
+                    },
+                    indent=2,
+                )
+                + "\n"
+            )
+            obs_refs.append(_ref(workspace, obs_path))
+            anchors.append(
+                {
+                    "suite": suite,
+                    "kind": "published_reference",
+                    "metric": metric,
+                    "unit": "coefficient",
+                    "value": TABLE_7_3[name][k],
+                    "source": f"{PAPER_ID}:{suite}",
+                    "snapshot_id": f"casi-2016-corrected-2021@sha256:{PDF_SHA256[:12]}",
+                }
+            )
     assessment_path = res_dir / "calibration" / "assessment.json"
+    worst = max(deviations, key=deviations.get)
     assessment = {
         "version": 1,
         "study": "ridge-repro",
         "plan_sha256": digest(plan_path.read_bytes()),
-        "decision": "accepted",
+        "decision": "accepted" if accepted else "rejected",
         "assessor": "walkthrough",
-        "rationale": f"Reproduced ratio {cal_report['mse_ratio_ridge_over_ols']:.4f} vs reference 0.3866.",
-        "reference_comparison": f"diff = {abs(cal_report['mse_ratio_ridge_over_ols'] - 0.3866):.4f} <= 0.015",
-        "limitations": "Synthetic Gaussian design, single fixed seed 1970.",
-        "reproduced_observations": [_ref(workspace, obs_path)],
-        "reference_anchors": [
-            {
-                "suite": "collinear-rho90",
-                "kind": "published_reference",
-                "metric": "mse_ratio_ridge_over_ols",
-                "unit": "ratio",
-                "value": 0.3866,
-                "source": "hoerl1970-ridge:collinear-rho90-mse-ratio",
-                "snapshot_id": "synthetic-hoerl1970-seed1970@v1",
-            }
-        ],
+        "rationale": f"All 20 Table 7.3 cells reproduced; largest deviation {max_dev:.4f} ({worst}).",
+        "reference_comparison": f"max abs(reproduced - published) = {max_dev:.4f}; tolerance {CELL_TOLERANCE}",
+        "limitations": (
+            "Coefficient columns only; the sd(0) and sd(0.1) columns are not reproduced. "
+            "Values printed to one decimal, so agreement is to that precision."
+        ),
+        "reproduced_observations": obs_refs,
+        "reference_anchors": anchors,
     }
     assessment_path.write_text(json.dumps(assessment, indent=2) + "\n")
-    c3 = _git_commit_all(workspace, "Commit 3: record calibration observation and accept assessment")
+    c3 = _git_commit_all(workspace, "Commit 3: record 20 calibration observations and the assessment")
+    if not accepted:
+        raise SystemExit(f"calibration rejected: {worst} deviates by {max_dev:.4f} > {CELL_TOLERANCE}")
 
-    # 5. Commit 4: Question + Experiment Prediction Node + Experiment Registration -> Run Experiment
-    q_path = res_dir / "nodes" / "Q-severe-collinearity-shift.md"
+    # 5. Commit 4: question + experiment prediction + registration, then run the experiment.
+    q_path = res_dir / "nodes" / "Q-ridge-out-of-sample.md"
     q_path.write_text(
         "---\n"
-        "id: Q-severe-collinearity-shift\n"
+        "id: Q-ridge-out-of-sample\n"
         "type: question\n"
-        "title: Does fixed-lambda Ridge shrinkage cut parameter MSE by more than 4x under severe collinearity (rho=0.98)?\n"
+        "title: Does the Table 7.3 ridge penalty also lower out-of-sample prediction error on the diabetes data?\n"
         "date: 2026-12-11\n"
         "status: open\n"
-        "decision: Test fixed lambda=2.0 at rho=0.98 without retuning lambda.\n"
-        "result: Pending experiment E-severe-collinearity-rho98.\n"
+        f"decision: Compare {CV_FOLDS}-fold cross-validated MSE of OLS and ridge at lambda={RIDGE_LAMBDA}, the table's value, without retuning.\n"
+        "result: Pending experiment E-ridge-cv10.\n"
         "---\n\n"
-        "Tests whether untuned `lambda=2.0` retains strong variance reduction when pairwise predictor correlation rises from `0.90` to `0.98`.\n"
+        f"Table 7.3 shows ridge at `lambda={RIDGE_LAMBDA}` shrinking several coefficients sharply (`tc`, `ldl`, `hdl`). "
+        "The book does not report whether that shrinkage improves prediction on held-out patients.\n"
     )
 
-    e_path = res_dir / "nodes" / "E-severe-collinearity-rho98.md"
-    e_path.write_text(
+    prediction = f"mse_ratio_ridge_over_ols <= 1.0 ({CV_FOLDS}-fold CV, observation i in fold i mod {CV_FOLDS})"
+    e_head = (
         "---\n"
-        "id: E-severe-collinearity-rho98\n"
+        "id: E-ridge-cv10\n"
         "type: experiment\n"
-        "title: Evaluate untuned lambda=2.0 Ridge vs OLS parameter MSE at rho=0.98\n"
+        f"title: {CV_FOLDS}-fold cross-validated MSE of OLS vs ridge (lambda={RIDGE_LAMBDA}) on the diabetes data\n"
         "date: 2026-12-11\n"
-        "status: open\n"
-        "motivated_by: [Q-severe-collinearity-shift]\n"
-        "question: At rho=0.98 (n=40, p=4), does untuned lambda=2.0 yield mse_ratio_ridge_over_ols <= 0.25?\n"
-        "prediction: mse_ratio_ridge_over_ols <= 0.25 across 200 trials at seed 1970\n"
-        "runs: [exp-rho98-1]\n"
+    )
+    e_path = res_dir / "nodes" / "E-ridge-cv10.md"
+    e_path.write_text(
+        e_head
+        + "status: open\n"
+        "motivated_by: [Q-ridge-out-of-sample]\n"
+        f"question: Is ridge (lambda={RIDGE_LAMBDA}) cross-validated MSE no larger than OLS cross-validated MSE?\n"
+        f"prediction: {prediction}\n"
+        "runs: [exp-cv10-1]\n"
         "result: Pending execution.\n"
         "---\n\n"
-        "Preregistered severe-collinearity test (`rho=0.98`, `lambda=2.0` fixed from calibration).\n"
+        "Preregistered out-of-sample comparison; lambda fixed from Table 7.3, scaling recomputed on each training fold.\n"
     )
 
-    exp_spec_path = study_dir / "specs" / "exp-rho98.json"
+    exp_spec_path = study_dir / "specs" / "exp-cv10.json"
     exp_spec = {
-        "name": "exp-rho98",
-        "command": "python3 eval_ridge.py --rho 0.98 --lam 2.0 --out exp_report.json",
+        "name": "exp-cv10",
+        "command": f"python3 eval_casi_ridge.py cv --data diabetes.csv --lam {RIDGE_LAMBDA} --folds {CV_FOLDS} --out exp_report.json",
         "cpus": 1,
-        "mem": 512,
+        "mem": 256,
         "gpus": 0,
         "max_completion_s": 60,
-        "uris": [{"value": eval_py.as_uri(), "executable": True}],
-        "uri_sha256": {"eval_ridge.py": digest(eval_py.read_bytes())},
-        "input_regime": "synthetic_gaussian_n40_p4",
+        "uris": uris,
+        "uri_sha256": uri_sha256,
+        "input_regime": "casi_diabetes_n442_p10",
         "collect": ["exp_report.json"],
-        "provenance": {"study": "ridge-repro", "paper": "hoerl1970-ridge"},
-        "preregistration": "../research/registrations/exp-rho98.json",
+        "provenance": {"study": "ridge-repro", "paper": PAPER_ID},
+        "preregistration": "../research/registrations/exp-cv10.json",
     }
     exp_sha = spec_digest(exp_spec)
     exp_spec_path.write_text(json.dumps(exp_spec, indent=2) + "\n")
 
-    exp_reg_path = res_dir / "registrations" / "exp-rho98.json"
+    exp_reg_path = res_dir / "registrations" / "exp-cv10.json"
     exp_reg = {
         "version": 1,
         "study": "ridge-repro",
         "kind": "experiment",
-        "hypothesis": "At rho=0.98, untuned lambda=2.0 reduces parameter MSE to <= 25% of OLS MSE.",
-        "decision_rule": "Mark supported if mse_ratio_ridge_over_ols <= 0.25; refuted otherwise.",
+        "hypothesis": f"Ridge at lambda={RIDGE_LAMBDA} predicts held-out patients no worse than OLS ({CV_FOLDS}-fold CV MSE).",
+        "decision_rule": "Mark supported if mse_ratio_ridge_over_ols <= 1.0; refuted otherwise.",
         "spec_sha256": exp_sha,
         "calibration_plan": _ref(workspace, plan_path),
         "calibration_assessment": _ref(workspace, assessment_path),
     }
     exp_reg_path.write_text(json.dumps(exp_reg, indent=2) + "\n")
-    c4 = _git_commit_all(workspace, "Commit 4: preregister E-severe-collinearity-rho98 prediction and spec")
+    c4 = _git_commit_all(workspace, "Commit 4: preregister E-ridge-cv10 prediction and spec")
 
     validate_preregistration(exp_spec, spec_dir=exp_spec_path.parent)
-    assert (
-        bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "submit", str(exp_spec_path), "--id", "exp-rho98-1"])
-        == 0
-    )
+    assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "submit", str(exp_spec_path), "--id", "exp-cv10-1"]) == 0
     assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "run"]) == 0
 
-    exp_run_dirs = list((state_dir / "results" / "exp-rho98-1").iterdir())
+    exp_run_dirs = list((state_dir / "results" / "exp-cv10-1").iterdir())
     assert len(exp_run_dirs) == 1
     exp_out = exp_run_dirs[0]
     exp_report = json.loads((exp_out / "exp_report.json").read_text())
-    supported = exp_report["mse_ratio_ridge_over_ols"] <= 0.25
+    ratio = exp_report["mse_ratio_ridge_over_ols"]
+    supported = ratio <= 1.0
+    ols_mse, ridge_mse = exp_report["ols_cv_mse"], exp_report["ridge_cv_mse"]
+    verdict = "no larger than" if supported else "larger than"
 
-    # 6. Commit 5: Close out Measurements TSV + Finding Node + Regenerated Graph + Claim Ledger
+    # 6. Commit 5: measurements TSV, finding, closed-out nodes, claim ledger.
     q_path.write_text(
         q_path.read_text()
         .replace("status: open", "status: answered")
         .replace(
-            "result: Pending experiment E-severe-collinearity-rho98.",
-            f"result: Answered by E-severe-collinearity-rho98 — Ridge/OLS MSE ratio reached {exp_report['mse_ratio_ridge_over_ols']:.4f} at rho=0.98.",
+            "result: Pending experiment E-ridge-cv10.",
+            f"result: Answered by E-ridge-cv10 — ridge CV MSE {ridge_mse:.1f} vs OLS {ols_mse:.1f} (ratio {ratio:.4f}).",
         )
-        + f"\n- 2026-12-11: Answered by `E-severe-collinearity-rho98` (`exp-rho98-1`, ratio `{exp_report['mse_ratio_ridge_over_ols']:.4f}`).\n"
+        + f"\n- 2026-12-11: Answered by `E-ridge-cv10` (`exp-cv10-1`, ratio `{ratio:.4f}`).\n"
     )
     e_path.write_text(
-        "---\n"
-        "id: E-severe-collinearity-rho98\n"
-        "type: experiment\n"
-        "title: Evaluate untuned lambda=2.0 Ridge vs OLS parameter MSE at rho=0.98\n"
-        "date: 2026-12-11\n"
-        f"status: {'supported' if supported else 'refuted'}\n"
-        "motivated_by: [Q-severe-collinearity-shift]\n"
-        "supports: [F-ridge-rho98-shrinkage]\n"
-        "# closeout: no new question - fixed-lambda severe collinearity bound settled within scope\n"
-        "question: At rho=0.98 (n=40, p=4), does untuned lambda=2.0 yield mse_ratio_ridge_over_ols <= 0.25?\n"
-        "prediction: mse_ratio_ridge_over_ols <= 0.25 across 200 trials at seed 1970\n"
-        "runs: [exp-rho98-1]\n"
-        f"result: exp-rho98-1 — OLS MSE {exp_report['ols_beta_mse']:.4f} vs Ridge MSE {exp_report['ridge_beta_mse']:.4f} (ratio {exp_report['mse_ratio_ridge_over_ols']:.4f} <= 0.25).\n"
+        e_head
+        + f"status: {'supported' if supported else 'refuted'}\n"
+        "motivated_by: [Q-ridge-out-of-sample]\n"
+        "supports: [F-ridge-cv10]\n"
+        "# closeout: no new question - single preregistered comparison, settled within scope\n"
+        f"question: Is ridge (lambda={RIDGE_LAMBDA}) cross-validated MSE no larger than OLS cross-validated MSE?\n"
+        f"prediction: {prediction}\n"
+        "runs: [exp-cv10-1]\n"
+        f"result: exp-cv10-1 — OLS CV MSE {ols_mse:.2f} vs ridge CV MSE {ridge_mse:.2f} (ratio {ratio:.4f}).\n"
         "---\n\n"
         "## Results\n\n"
-        f"Run `exp-rho98-1`: OLS beta MSE `{exp_report['ols_beta_mse']:.4f}`, Ridge beta MSE `{exp_report['ridge_beta_mse']:.4f}`, ratio `{exp_report['mse_ratio_ridge_over_ols']:.4f}`.\n\n"
+        f"Run `exp-cv10-1`: OLS {CV_FOLDS}-fold CV MSE `{ols_mse:.2f}`, ridge `{ridge_mse:.2f}`, ratio `{ratio:.4f}`.\n\n"
         "## Conclusion\n\n"
-        "Untuned `lambda=2.0` achieved strong parameter variance reduction under severe collinearity (`rho=0.98`).\n\n"
-        "## Learnings\n\n"
-        "Penalty chosen at moderate collinearity (`rho=0.90`) transfers cleanly to `rho=0.98` without retuning.\n"
+        f"The prediction is {'supported' if supported else 'refuted'}: ridge cross-validated MSE was {verdict} OLS.\n"
     )
-
-    f_path = res_dir / "nodes" / "F-ridge-rho98-shrinkage.md"
+    f_path = res_dir / "nodes" / "F-ridge-cv10.md"
     f_path.write_text(
         "---\n"
-        "id: F-ridge-rho98-shrinkage\n"
+        "id: F-ridge-cv10\n"
         "type: finding\n"
-        "title: Fixed lambda=2.0 Ridge shrinkage cuts parameter MSE by over 85% relative to OLS at rho=0.98\n"
+        f"title: Ridge at lambda={RIDGE_LAMBDA} gives {CV_FOLDS}-fold CV MSE {verdict} OLS on the diabetes data\n"
         "date: 2026-12-11\n"
         "status: current\n"
         "kind: observation\n"
-        "scope: Synthetic Gaussian linear model (n=40, p=4, beta=[1,1,1,1], sigma=1, rho=0.98, 200 trials, seed=1970)\n"
-        f"result: Ridge beta MSE {exp_report['ridge_beta_mse']:.4f} vs OLS beta MSE {exp_report['ols_beta_mse']:.4f} (ratio {exp_report['mse_ratio_ridge_over_ols']:.4f}).\n"
+        f"scope: CASI diabetes data (n=442, p=10), unit-norm scaling per training fold, folds by index mod {CV_FOLDS}, lambda={RIDGE_LAMBDA}\n"
+        f"result: Ridge CV MSE {ridge_mse:.2f} vs OLS CV MSE {ols_mse:.2f} (ratio {ratio:.4f}).\n"
         "---\n\n"
-        "Observed in preregistered run `exp-rho98-1` after calibrating at `rho=0.90` (`cal-rho90-1`).\n"
+        "Observed in preregistered run `exp-cv10-1` after reproducing Table 7.3 (`cal-table73-1`).\n"
     )
 
-    m_path = res_dir / "measurements" / "E-severe-collinearity-rho98.tsv"
+    m_path = res_dir / "measurements" / "E-ridge-cv10.tsv"
     m_path.write_text(
         "suite\tdataset\ttier\tmetric\tvalue\tunit\tcondition\trun\n"
-        f"collinear-shift\trho98_n40_p4\tols_baseline\tbeta_mse\t{exp_report['ols_beta_mse']:.6f}\tsquared_error\tols_fp64\texp-rho98-1\n"
-        f"collinear-shift\trho98_n40_p4\tridge_fixed\tbeta_mse\t{exp_report['ridge_beta_mse']:.6f}\tsquared_error\tridge_lam2.0_fp64\texp-rho98-1\n"
-        f"collinear-shift\trho98_n40_p4\tridge_fixed\tmse_ratio_ridge_over_ols\t{exp_report['mse_ratio_ridge_over_ols']:.6f}\tratio\tridge_lam2.0_fp64\texp-rho98-1\n"
+        f"ridge-cv\tcasi_diabetes\tols_baseline\tcv_mse\t{ols_mse:.6f}\tsquared_error\tols_fp64\texp-cv10-1\n"
+        f"ridge-cv\tcasi_diabetes\tridge_table73\tcv_mse\t{ridge_mse:.6f}\tsquared_error\tridge_lam{RIDGE_LAMBDA}_fp64\texp-cv10-1\n"
+        f"ridge-cv\tcasi_diabetes\tridge_table73\tmse_ratio_ridge_over_ols\t{ratio:.6f}\tratio\tridge_lam{RIDGE_LAMBDA}_fp64\texp-cv10-1\n"
     )
 
     claims_md = workspace / "reports" / "01-ridge-repro" / "claims.md"
     claims_md.parent.mkdir(parents=True, exist_ok=True)
     claims_md.write_text(
-        "# Claim Ledger: Toy Ridge Shrinkage Reproduction\n\n"
+        "# Claim Ledger: Ridge Regression on the Diabetes Data (CASI Table 7.3)\n\n"
         "| # | Claim | Type | Evidence | Scope |\n"
         "|---|---|---|---|---|\n"
-        f"| 1 | Calibration at `rho=0.90, lambda=2.0` yields Ridge/OLS MSE ratio `{cal_report['mse_ratio_ridge_over_ols']:.4f}` (reference `0.3866`). | observation | `runs/ridge-repro/results/cal-rho90-1/{cal_out.name}/cal_report.json` | 200 trials, n=40, p=4, seed 1970 |\n"
-        f"| 2 | At `rho=0.98`, untuned `lambda=2.0` reduces parameter MSE from `{exp_report['ols_beta_mse']:.4f}` to `{exp_report['ridge_beta_mse']:.4f}` (ratio `{exp_report['mse_ratio_ridge_over_ols']:.4f}`). | observation | `runs/ridge-repro/results/exp-rho98-1/{exp_out.name}/exp_report.json` | 200 trials, n=40, p=4, seed 1970 |\n"
-        "| 3 | Regularization penalty `lambda = 2.0`. | default | `specs/cal-rho90.json` | Fixed before `rho=0.98` run; not tuned |\n"
+        f"| 1 | All 20 coefficients of Table 7.3 reproduce; largest deviation `{max_dev:.4f}` (`{worst}`). | observation | `runs/ridge-repro/results/cal-table73-1/{cal_out.name}/cal_report.json` | Efron & Hastie (2016) Table 7.3, eq. 7.35 scaling |\n"
+        f"| 2 | {CV_FOLDS}-fold CV MSE: OLS `{ols_mse:.2f}`, ridge (lambda={RIDGE_LAMBDA}) `{ridge_mse:.2f}`, ratio `{ratio:.4f}`. | observation | `runs/ridge-repro/results/exp-cv10-1/{exp_out.name}/exp_report.json` | n=442, folds by index mod {CV_FOLDS} |\n"
+        f"| 3 | Ridge penalty `lambda = {RIDGE_LAMBDA}`. | parameter | `specs/cal-table73.json` | Taken from Table 7.3; not tuned |\n"
     )
 
     # First run without --check so README.md generated table & Mermaid blocks splice in cleanly.
@@ -500,27 +623,41 @@ def run_walkthrough(workspace: Path) -> dict:
     # Final strict check + mechanical close-out audit + lineage trace
     assert graph_cli.main(["check", str(res_dir), "--check", "--check-runs"]) == 0
     assert graph_cli.main(["audit", str(res_dir), "--all"]) == 0
-    assert graph_cli.main(["lineage", str(res_dir), "E-severe-collinearity-rho98"]) == 0
+    assert graph_cli.main(["lineage", str(res_dir), "E-ridge-cv10"]) == 0
 
     summary = {
         "workspace": str(workspace),
+        "backend_config": str(cfg_path),
         "commits": [c1[:10], c2[:10], c3[:10], c4[:10], c5[:10]],
-        "calibration_ratio": cal_report["mse_ratio_ridge_over_ols"],
-        "experiment_ols_mse": exp_report["ols_beta_mse"],
-        "experiment_ridge_mse": exp_report["ridge_beta_mse"],
-        "experiment_ratio": exp_report["mse_ratio_ridge_over_ols"],
+        "calibration_max_abs_deviation": max_dev,
+        "calibration_worst_cell": worst,
+        "experiment_ols_cv_mse": ols_mse,
+        "experiment_ridge_cv_mse": ridge_mse,
+        "experiment_ratio": ratio,
         "supported": supported,
     }
-    print("\n=== Toy Reproduction Walkthrough Passed ===")
+    print("\n=== Table 7.3 Reproduction Walkthrough Passed ===")
     print(json.dumps(summary, indent=2))
     return summary
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Run the 5-commit domain-neutral toy paper reproduction.")
-    ap.add_argument("--workspace", type=Path, default=Path("/tmp/research-harness-toy-demo"))
+    ap = argparse.ArgumentParser(description="Reproduce CASI Table 7.3 and run one preregistered experiment, in 5 commits.")
+    ap.add_argument("--workspace", type=Path, default=Path("/tmp/research-harness-demo"))
+    ap.add_argument(
+        "--deploy",
+        type=Path,
+        default=None,
+        help="Backend config (deploy/*.toml) to run the specs on; default is the workspace's local.toml",
+    )
+    ap.add_argument(
+        "--artifact-cache",
+        type=Path,
+        default=None,
+        help="Directory to keep downloaded PDF/data between runs (checked by SHA-256)",
+    )
     args = ap.parse_args()
-    run_walkthrough(args.workspace)
+    run_walkthrough(args.workspace, deploy=args.deploy, artifact_cache=args.artifact_cache)
     return 0
 
 
