@@ -1,0 +1,83 @@
+\documentclass[10pt]{article}
+
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[T1]{fontenc}
+\fi
+\usepackage[margin=0.78in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{enumitem}
+
+\emergencystretch=2em
+
+\definecolor{arxivblue}{RGB}{24,78,136}
+\definecolor{softgray}{RGB}{246,247,249}
+\definecolor{tealc}{RGB}{19,122,99}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=arxivblue,
+  urlcolor=arxivblue,
+  citecolor=arxivblue
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textsc{Empirical Reproduction Report}}
+\rhead{\small\textsc{Preregistered Study}}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\titleformat{\section}{\large\bfseries\sffamily}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries\sffamily}{\thesubsection}{0.5em}{}
+\titlespacing*{\section}{0pt}{9pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\setlength{\parskip}{3pt}
+\setlength{\parindent}{0pt}
+
+% Every measured and published value is generated into numbers.tex by generate_figures.py
+\IfFileExists{numbers.tex}{\input{numbers.tex}}{}
+
+\begin{document}
+\sloppy
+\thispagestyle{plain}
+
+\begin{center}
+  {\LARGE\bfseries\sffamily Reproducing [Paper Title]:\\[3pt]
+  Preregistered Verification and Scope\par}
+  \vspace{6pt}
+  {\normalsize [Author Name]\par}
+  \vspace{2pt}
+  {\footnotesize \today\par}
+\end{center}
+
+\vspace{2pt}
+\noindent\colorbox{softgray}{%
+  \begin{minipage}{\dimexpr\linewidth-2\fboxsep\relax}
+    \small\textbf{Summary.}\;
+    State what paper and claim were tested, on what dataset snapshot and hardware, what matched within preregistered tolerance, and what remained outside scope. Every number in this report is read from returned run manifests by \texttt{generate\_figures.py}.
+  \end{minipage}%
+}
+
+\section{Preregistered Target and Setup}
+
+Describe the collected reference paper, dataset version, hardware backend, and the preregistered acceptance rule committed before the run.
+
+\section{Reproduced Measurements}
+
+Compare published values against reproduced values using macros from \texttt{numbers.tex} and vector PDF figures.
+
+\section{Limitations}
+
+List scope boundaries directly from \texttt{claims.md}: single vs.\ multiple seeds, dataset overlap, hardware differences, and open research questions.
+
+\end{document}
