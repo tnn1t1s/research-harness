@@ -624,9 +624,16 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
     assert graph_cli.main(["check", str(res_dir), "--check", "--check-runs"]) == 0
     assert graph_cli.main(["audit", str(res_dir), "--all"]) == 0
     assert graph_cli.main(["lineage", str(res_dir), "E-ridge-cv10"]) == 0
+    graph_html = workspace / "preview" / "ridge-repro-graph.html"
+    assert graph_cli.main(["view", str(res_dir), "--out", str(graph_html)]) == 0
 
     summary = {
         "workspace": str(workspace),
+        "paper_pdf": str(papers_dir / PAPER_ID / "casi.pdf"),
+        # Observation: book page 100 is page 118 of the PDF (front matter is unnumbered).
+        "paper_table": "Table 7.3, book page 100 (PDF page 118)",
+        "graph_view": str(graph_html),
+        "claims": str(claims_md),
         "backend_config": str(cfg_path),
         "commits": [c1[:10], c2[:10], c3[:10], c4[:10], c5[:10]],
         "calibration_max_abs_deviation": max_dev,

@@ -26,6 +26,9 @@ research graph search studies/<study>/research "<topic keywords>"
 
 # 4. Trace full upstream ancestors and downstream descendants of the node you plan to build on
 research graph lineage studies/<study>/research <node-id>
+
+# Show the graph to a person: writes preview/<study>-graph.html (no network access) and opens it
+research graph view studies/<study>/research --open
 ```
 
 ### Anti-Duplication Rules

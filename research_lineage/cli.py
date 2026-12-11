@@ -6,6 +6,7 @@
   research-graph audit   STUDY_DIR [--all | --since COMMIT | --base REF]
   research-graph check   STUDY_DIR [--check] [--check-runs]
   research-graph export  STUDY_DIR [OUT] [--check-runs]
+  research-graph view    STUDY_DIR [--out FILE] [--open]
   research-graph pull    [--prefix PREFIX | --key KEY] [--revision REV] [--endpoint URL] [--json]
   research-graph sync    STUDY_DIR --outbox PATH [--endpoint URL] [--repo-slug SLUG] [--dry-run]
 """
@@ -22,6 +23,8 @@ from pathlib import Path
 from . import render
 from .export import export
 from .graph import load
+from .view import render as render_view
+import webbrowser
 from .query import audit_closeout, search_graph, summarize_study, trace_lineage
 from .remote import Client, GraphError, Publisher, study_documents
 from .schema import TYPES
@@ -125,6 +128,16 @@ def main(argv: list[str] | None = None) -> int:
     p_exp.add_argument("study_dir", type=Path)
     p_exp.add_argument("out", type=Path, nargs="?")
     p_exp.add_argument("--check-runs", action="store_true")
+
+    p_view = sub.add_parser("view", help="Write a self-contained HTML view of the study graph (no network access)")
+    p_view.add_argument("study_dir", type=Path)
+    p_view.add_argument(
+        "--out",
+        type=Path,
+        default=None,
+        help="HTML file to write (default: <git top level>/preview/<study id>-graph.html; preview/ is gitignored by `research init`)",
+    )
+    p_view.add_argument("--open", action="store_true", help="Open the written file in the default browser")
 
     p_pull = sub.add_parser("pull", help="Read shared records from a hosted research-graph workspace")
     grp_pl = p_pull.add_mutually_exclusive_group()
@@ -290,6 +303,25 @@ def main(argv: list[str] | None = None) -> int:
             args.out.write_text(text)
         else:
             sys.stdout.write(text)
+        return 0
+
+    if args.cmd == "view":
+        out = args.out
+        if out is None:
+            try:
+                top = subprocess.check_output(
+                    ["git", "-C", str(study.dir), "rev-parse", "--show-toplevel"], stderr=subprocess.DEVNULL
+                ).decode().strip()
+            except (OSError, subprocess.CalledProcessError):
+                print("FAIL: study is not in a git repository; pass --out FILE", file=sys.stderr)
+                return 1
+            out = Path(top) / "preview" / f"{study.id}-graph.html"
+        out = out.resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(render_view(exported))
+        print(f"wrote {out}")
+        if args.open:
+            webbrowser.open(out.as_uri())
         return 0
 
     slug = args.repo_slug or _infer_repo_slug(study.dir)

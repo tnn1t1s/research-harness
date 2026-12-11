@@ -29,6 +29,13 @@ def test_end_to_end_walkthrough_and_secret_redaction(tmp_path: Path, monkeypatch
     assert summary["supported"] is True
     assert summary["experiment_ratio"] <= 1.0
 
+    # Graph view: one self-contained page, every node present, no external requests
+    page = Path(summary["graph_view"]).read_text()
+    for nid in ("Q-ridge-out-of-sample", "E-ridge-cv10", "F-ridge-cv10"):
+        assert f'data-id="ridge-repro/{nid}"' in page
+    assert "http://" not in page and "https://" not in page
+    assert Path(summary["paper_pdf"]).read_bytes()[:5] == b"%PDF-"
+
     # Export portable JSON graph and dry-run sync keys
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
     exported_path = tmp_path / "exported.json"
