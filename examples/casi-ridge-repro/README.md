@@ -49,6 +49,8 @@ echo "user = \"$(id -un)\"" >> /tmp/medios-local.toml
 uv run python examples/casi-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo --deploy /tmp/medios-local.toml
 ```
 
+To inspect or debug the cluster, install the Medios agent skills (`npx --yes skills add medios-lab/medios`); `gpu-experiment` describes how they map onto this config.
+
 The specs reference the evaluation script and the data by `file://` URI, so the
 Medios node must be able to read the workspace path, as it can when it runs on
 the same machine.

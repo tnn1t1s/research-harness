@@ -12,7 +12,7 @@
       "name": "research-mode",
       "description": "End-to-end empirical research and paper reproduction orchestrator. Guides a scientist and coding agent through reading the research graph to prevent duplicate work, verified paper collection, fail-closed git preregistration, local/SSH/Medios GPU execution, research-graph lineage close-out, and artifact-driven report builds.",
       "url": "https://tnn1t1s.github.io/research-harness/skills/research-mode/SKILL.md",
-      "sha256": "1bc70a355eb5f5f091fc7978c825be691bdaa33c5974b66ff26ee3a9e241feaa"
+      "sha256": "66d056784dc33eac32f053d0ad388b7dc6ba1a102ca4087e80e085f427df101b"
     },
     {
       "name": "paper-collections",
@@ -30,7 +30,7 @@
       "name": "gpu-experiment",
       "description": "Configure, submit, monitor, and collect preregistered GPU or CPU experiments across local workstations, standalone SSH GPU instances (such as AWS g6.2xlarge), and Medios GPU clusters using research-bench.",
       "url": "https://tnn1t1s.github.io/research-harness/skills/gpu-experiment/SKILL.md",
-      "sha256": "5b8b19ebca467c93acec4c0a8f820766a7e3d9089ced911ec3e7d5aa7aedb49e"
+      "sha256": "30801db1cc094e4964bb68a46ca17f7e6500f7227cef9d1a8c1ee9d9de272fc2"
     },
     {
       "name": "results-and-paper",

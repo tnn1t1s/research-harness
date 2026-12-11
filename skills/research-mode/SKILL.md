@@ -40,7 +40,7 @@ Load each step's dedicated skill when you reach it:
 - Verify with `research prereg check specs/<spec>.json` (and `research graph sync` if sharing a hosted workspace so peers see the `open` run).
 
 ### Step 3: GPU Execution (`gpu-experiment` skill)
-- When the user provides a Medios controller URL (e.g., *"Medios controller is running on `http://...:5150`"*), query `POST <controller>/api/v1` with `{"type":"GET_NODES"}` per `gpu-experiment` to populate `deploy/medios-gpu.toml` and size `cpus`, `mem`, and `gpu_metadata` to the node's actual advertised resources.
+- When the user provides a Medios controller URL (e.g., *"Medios controller is running on `http://...:5150`"*), follow `gpu-experiment` §3: install the Medios skills, inspect the cluster with `medios-inspect`, then populate `deploy/medios-gpu.toml` and size `cpus`, `mem`, and `gpu_metadata` to the node's actual free resources.
 - Otherwise run via `deploy/ssh-gpu.toml` (standalone remote cloud GPU over SSH) or `deploy/local.toml`.
 - Inspect `runs/<study-id>/results/<run-id>/<task-id>/manifest.json` for SHA-256 digests, `gpu_hours`, and peak `nvidia-smi` VRAM and power telemetry.
 
