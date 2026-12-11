@@ -127,6 +127,8 @@ Rules:
       prediction was committed before it ran; its result (`experiment_ols_cv_mse`,
       `experiment_ridge_cv_mse`, `experiment_ratio`, `supported`); and which
       backend ran it (`backend_config`). The claim ledger is at `claims`.
+      Round for the reader: the deviation to 3 decimals, the MSE values to 1,
+      the ratio to 4 (for example 0.049, 2984.6 vs 2981.7, ratio 0.9990).
    c. The research graph. Open the HTML file in `graph_view` in their browser
       (on macOS, `open <path>`). It shows the question, the experiment and the
       finding, with their links; clicking a node shows its prediction, result
