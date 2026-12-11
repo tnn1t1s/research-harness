@@ -61,13 +61,13 @@ sh site/install.sh --local "$PWD"
 5. [`skills/gpu-experiment/SKILL.md`](./skills/gpu-experiment/SKILL.md) — Local, SSH GPU, and Medios cluster execution and telemetry.
 6. [`skills/results-and-paper/SKILL.md`](./skills/results-and-paper/SKILL.md) — Researchable Software `claims.md` ledger and Tectonic LaTeX PDF report builder.
 
-## Try the 5-Second Domain-Neutral Toy Reproduction
+## Try the reproduction walkthrough
 
-[`examples/toy-ridge-repro/run_walkthrough.py`](./examples/toy-ridge-repro/run_walkthrough.py) runs an entire multi-commit paper reproduction in a clean git workspace (collecting a synthetic Ridge shrinkage reference paper, committing a calibration plan + registration, running calibration on `research-bench`, accepting calibration, preregistering an out-of-distribution condition-number experiment, running it, recording 8-column measurements + findings, and passing `research-graph check --check --check-runs`):
+[`examples/casi-ridge-repro/run_walkthrough.py`](./examples/casi-ridge-repro/run_walkthrough.py) reproduces Table 7.3 of Efron & Hastie, *Computer Age Statistical Inference* (2016): OLS and ridge coefficients on the diabetes data. It runs the whole workflow in a clean git workspace: it collects the book and data with pinned checksums, commits a calibration plan and registration, runs the calibration on `research-bench`, accepts it, preregisters a cross-validation experiment, runs it, records measurements and a finding, and passes `research-graph check --check --check-runs`. It downloads about 9 MB from the authors' site. See [its README](./examples/casi-ridge-repro/README.md) for running it on a Medios cluster.
 
 ```sh
 uv sync
-uv run python examples/toy-ridge-repro/run_walkthrough.py --workspace /tmp/toy-repro-demo
+uv run python examples/casi-ridge-repro/run_walkthrough.py --workspace /tmp/research-harness-demo
 ```
 
 ## Development & Site Build

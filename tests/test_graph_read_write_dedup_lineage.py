@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from examples_loader import load_walkthrough_module
+from examples_loader import ARTIFACT_CACHE, load_walkthrough_module
 from research_lineage import cli as graph_cli
 from research_lineage.query import audit_closeout, search_graph, summarize_study, trace_lineage
 from research_lineage.remote import GraphError
@@ -103,19 +103,19 @@ class _InMemoryGraphServer:
 def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
     mod = load_walkthrough_module()
     ws = tmp_path / "lineage-ws"
-    mod.run_walkthrough(ws)
+    mod.run_walkthrough(ws, artifact_cache=ARTIFACT_CACHE)
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
 
-    # 1. Trace upstream and downstream lineage from E-severe-collinearity-rho98
-    lin = trace_lineage(res_dir, "E-severe-collinearity-rho98")
-    assert lin["focus"]["id"] == "E-severe-collinearity-rho98"
-    assert [a["node"]["id"] for a in lin["upstream_ancestors"]] == ["Q-severe-collinearity-shift"]
-    assert [d["node"]["id"] for d in lin["downstream_descendants"]] == ["F-ridge-rho98-shrinkage"]
+    # 1. Trace upstream and downstream lineage from E-ridge-cv10
+    lin = trace_lineage(res_dir, "E-ridge-cv10")
+    assert lin["focus"]["id"] == "E-ridge-cv10"
+    assert [a["node"]["id"] for a in lin["upstream_ancestors"]] == ["Q-ridge-out-of-sample"]
+    assert [d["node"]["id"] for d in lin["downstream_descendants"]] == ["F-ridge-cv10"]
 
-    # Trace downstream from Q-severe-collinearity-shift through E- to F-
-    q_lin = trace_lineage(res_dir, "Q-severe-collinearity-shift")
+    # Trace downstream from Q-ridge-out-of-sample through E- to F-
+    q_lin = trace_lineage(res_dir, "Q-ridge-out-of-sample")
     desc_ids = [d["node"]["id"] for d in q_lin["downstream_descendants"]]
-    assert desc_ids == ["E-severe-collinearity-rho98", "F-ridge-rho98-shrinkage"]
+    assert desc_ids == ["E-ridge-cv10", "F-ridge-cv10"]
 
     # 2. Add a dead-end branch and an open in-flight branch, verify status & search warn against duplicate work
     dead_e = res_dir / "nodes" / "E-negative-lambda-divergence.md"
@@ -126,7 +126,7 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
         "title: Test negative regularization penalty lambda=-0.5 under collinearity\n"
         "date: 2026-12-11\n"
         "status: dead-end\n"
-        "builds_on: [F-ridge-rho98-shrinkage]\n"
+        "builds_on: [F-ridge-cv10]\n"
         "# closeout: no new finding - negative penalty destabilizes near-singular Gram matrix\n"
         "# closeout: no new question - branch closed\n"
         "question: Does negative lambda reduce bias without exploding variance?\n"
@@ -139,10 +139,10 @@ def test_deduplication_search_lineage_and_audit_gaps(tmp_path: Path) -> None:
         "---\n"
         "id: E-adaptive-gcv-lambda\n"
         "type: experiment\n"
-        "title: Generalized cross-validation (GCV) selection of lambda at rho=0.98\n"
+        "title: Generalized cross-validation (GCV) selection of lambda on the diabetes data\n"
         "date: 2026-12-11\n"
         "status: open\n"
-        "builds_on: [F-ridge-rho98-shrinkage]\n"
+        "builds_on: [F-ridge-cv10]\n"
         "question: Does GCV match fixed lambda=2.0 within 10% MSE?\n"
         "prediction: GCV MSE ratio <= 0.08\n"
         "runs: [exp-gcv-1]\n"
@@ -190,7 +190,7 @@ def test_bidirectional_hosted_graph_sync_pull_search_and_conflict(
 ) -> None:
     mod = load_walkthrough_module()
     ws = tmp_path / "remote-ws"
-    mod.run_walkthrough(ws)
+    mod.run_walkthrough(ws, artifact_cache=ARTIFACT_CACHE)
     res_dir = ws / "studies" / "01-ridge-repro" / "research"
 
     srv = _InMemoryGraphServer()
@@ -230,7 +230,7 @@ def test_bidirectional_hosted_graph_sync_pull_search_and_conflict(
         assert graph_cli.main(["pull", "--prefix", "amc-study/", "--json"]) == 0
         pulled = json.loads(capsys.readouterr().out)
         keys = {r["key"] for r in pulled}
-        assert "amc-study/studies/ridge-repro/nodes/F-ridge-rho98-shrinkage" in keys
+        assert "amc-study/studies/ridge-repro/nodes/F-ridge-cv10" in keys
         assert "amc-study/studies/peer-s2/nodes/E-peer-sahi-tiling" in keys
 
         # 4. Anti-duplication search with `--include-remote` catches the peer's in-flight run!
