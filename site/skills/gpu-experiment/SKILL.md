@@ -108,6 +108,13 @@ Key guarantees:
 - **Secret redaction:** Any environment variable listed in `secret_env` is read from your local environment at launch time and recorded strictly as `"<redacted>"` in `state.db` and `manifest.json`.
 - **Small structured collection:** `collect` pulls back compact summary files (`<= 16 MiB` default, guarded by `max_collect_bytes`). Write multi-gigabyte checkpoints or raw predictions to object storage or a mounted volume.
 
+## Optional Live Epoch Logging (Trackio)
+
+For multi-epoch training runs, log per-epoch curves (`train_loss`, `val_acc`, `lr`, GPU VRAM) to a Trackio server when configured, while degrading cleanly to stdout when unset:
+
+- Pass `TRACKIO_URL` (e.g., `http://<trackio-host>:31002`) in `env` and `TRACKIO_WRITE_TOKEN` in `secret_env` (never hardcode tokens).
+- In the training script, wrap `trackio.init(project=..., name=run_id, config=...)`, `trackio.log({"epoch": epoch, ...})`, and `trackio.finish()` behind an optional guard checking `os.environ.get("TRACKIO_URL")` so the script still runs identically on standalone nodes without a tracker.
+
 ## Submit, Run, Inspect, Retire
 
 ```sh
