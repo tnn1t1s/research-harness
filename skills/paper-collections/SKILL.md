@@ -31,7 +31,7 @@ research papers init --dir papers
 ### 2. Search candidate literature
 
 ```sh
-research papers search "automated camera trap insect detection deep learning" --limit 5
+research papers search "ridge regression diabetes computer age statistical inference" --limit 5
 ```
 
 ### 3. Add a verified paper (with optional primary files)
@@ -39,23 +39,23 @@ research papers search "automated camera trap insect detection deep learning" --
 By DOI (queries CrossRef + DOI BibTeX content negotiation + Semantic Scholar):
 
 ```sh
-research papers add --doi 10.1371/journal.pstr.0000051 --id bjerge2023-floral
+research papers add --doi 10.1017/CBO9781316576533 --id efron2016-casi
 ```
 
 By arXiv ID (queries arXiv Atom API + Semantic Scholar):
 
 ```sh
-research papers add --arxiv 2407.28005 --id mahfoud2026-hier
+research papers add --arxiv 1512.03385 --id he2016-resnet
 ```
 
-To stage and checksum primary files alongside the paper (such as an open-access JATS XML file, supplementary CSV, or checkpoint):
+To stage and checksum primary files alongside the paper (such as an open-access PDF, supplementary CSV, or checkpoint):
 
 ```sh
 research papers add \
-  --doi 10.1371/journal.pstr.0000051 \
-  --id bjerge2023-floral \
-  --file article_xml=/path/to/article.xml \
-  --sha256 article_xml=<expected-64-hex>
+  --doi 10.1017/CBO9781316576533 \
+  --id efron2016-casi \
+  --file data_csv=/path/to/diabetes.csv \
+  --sha256 data_csv=<expected-64-hex>
 ```
 
 For synthetic or internal reference baselines (e.g., offline tutorials), pass `--from-json manifest.json` containing `title`, `authors`, `year`, `identifiers`, and `bibtex`.
@@ -65,14 +65,14 @@ For synthetic or internal reference baselines (e.g., offline tutorials), pass `-
 Read the primary PDF, XML, or published table and record each numerical target you intend to reproduce:
 
 ```sh
-research papers claim bjerge2023-floral \
-  --claim-id table2-model10-map50 \
-  --metric map50 \
-  --unit ratio \
-  --value 0.944 \
-  --tolerance 0.010 \
-  --source "Table 2, Model 10 validation row" \
-  --description "9-species validation mAP@0.5 at authors' NMS IoU"
+research papers claim efron2016-casi \
+  --claim-id t73-b01-glu \
+  --metric beta_hat_0.1 \
+  --unit coefficient \
+  --value 86.7 \
+  --tolerance 0.05 \
+  --source "Table 7.3 (p.100), row glu, column beta-hat(0.1)" \
+  --description "Ridge coefficient at lambda=0.1 on unit-norm scaled glu"
 ```
 
 ### 5. Verify collection integrity

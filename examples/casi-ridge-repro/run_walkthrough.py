@@ -3,9 +3,9 @@
 
 Reproduces Table 7.3 of Efron & Hastie, "Computer Age Statistical Inference"
 (Cambridge University Press, 2016): ordinary least squares and ridge
-(lambda = 0.1) coefficients on the 442-patient diabetes data. It then runs one
-preregistered experiment the book does not report: 10-fold cross-validated
-prediction error of the same two fits.
+(lambda = 0.1) coefficients on the 442-patient diabetes data. The scope is the
+table as published: any deviation from it, whether a cell outside tolerance or an
+analysis the book does not report, counts as a failed reproduction.
 
 The walkthrough exercises all four stages of `research-harness` in a real
 multi-commit git workspace:
@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -45,6 +46,9 @@ from research_lineage import cli as graph_cli
 from research_papers import cli as papers_cli
 
 PAPER_ID = "efron2016-casi"
+TABLE_LABEL = "7.3"
+EXAMPLE_PAPER = Path(__file__).resolve().parent / "paper"
+BUILD_PAPER = HARNESS_ROOT / "skills" / "paper-writing" / "scripts" / "build_paper.sh"
 
 # Observation: the authors' site links the PDF through this Google Drive URL
 # (hastie.su.domains/CASI/order.html, "Download PDF"); the digest is of the
@@ -74,7 +78,6 @@ RIDGE_LAMBDA = 0.1  # Observation: the lambda of Table 7.3's beta-hat(0.1) colum
 # Invariant: the table prints one decimal, so a correct reproduction rounds to
 # the printed value; half a unit in the last printed digit.
 CELL_TOLERANCE = 0.05
-CV_FOLDS = 10  # Default: conventional fold count; observation i goes to fold i mod 10.
 COLUMNS = (("b0", "beta_hat_0", 0), ("b01", "beta_hat_0.1", 1))
 
 EVAL_SCRIPT = '''#!/usr/bin/env python3
@@ -127,42 +130,21 @@ def fit(X, y, lam):
     return means, norms, ybar, solve(S, Zty)
 
 
-def predict(model, row):
-    means, norms, ybar, beta = model
-    return ybar + sum(beta[j] * (row[j] - means[j]) / norms[j] for j in range(len(beta)))
-
-
 def table(X, y, lam):
     b0 = fit(X, y, 0.0)[3]
     bl = fit(X, y, lam)[3]
     return {"lambda": lam, "n": len(y), "beta_hat_0": dict(zip(NAMES, b0)), "beta_hat_lambda": dict(zip(NAMES, bl))}
 
 
-def cv(X, y, lam, folds):
-    sse = {"ols": 0.0, "ridge": 0.0}
-    for k in range(folds):
-        train = [i for i in range(len(y)) if i % folds != k]
-        test = [i for i in range(len(y)) if i % folds == k]
-        Xt, yt = [X[i] for i in train], [y[i] for i in train]
-        for label, l in (("ols", 0.0), ("ridge", lam)):
-            m = fit(Xt, yt, l)
-            sse[label] += sum((y[i] - predict(m, X[i])) ** 2 for i in test)
-    n = len(y)
-    ols, ridge = sse["ols"] / n, sse["ridge"] / n
-    return {"lambda": lam, "folds": folds, "n": n, "ols_cv_mse": ols, "ridge_cv_mse": ridge,
-            "mse_ratio_ridge_over_ols": ridge / ols}
-
-
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["table", "cv"])
+    ap.add_argument("mode", choices=["table"])
     ap.add_argument("--data", required=True)
     ap.add_argument("--lam", type=float, required=True)
-    ap.add_argument("--folds", type=int, default=10)
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
     X, y = load(args.data)
-    res = table(X, y, args.lam) if args.mode == "table" else cv(X, y, args.lam, args.folds)
+    res = table(X, y, args.lam)
     with open(args.out, "w") as f:
         json.dump(res, f, indent=2)
     print(json.dumps(res))
@@ -379,7 +361,50 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
         "calibration_spec_sha256": [cal_sha],
     }
     plan_path.write_text(json.dumps(plan, indent=2) + "\n")
-    c1 = _git_commit_all(workspace, "Commit 1: paper collection, evaluation script, and calibration plan")
+
+    # The reproduction is the study's one preregistered experiment. Its prediction is committed
+    # here, before the run, so `research graph check` can verify the ordering in git history.
+    q_path = res_dir / "nodes" / "Q-table73-reproduces.md"
+    q_head = (
+        "---\n"
+        "id: Q-table73-reproduces\n"
+        "type: question\n"
+        f"title: Do the 20 coefficients of CASI Table {TABLE_LABEL} reproduce from the published data and the book's stated method?\n"
+        "date: 2026-12-11\n"
+    )
+    q_decision = (
+        "decision: Reproduce every coefficient cell with the book's scaling (eq. 7.35) and estimator (eq. 7.36); "
+        f"accept only if every cell is within {CELL_TOLERANCE} of its printed value. Any deviation is a failed reproduction.\n"
+    )
+    q_body = (
+        "---\n\n"
+        f"Scope is Table {TABLE_LABEL} as published (coefficient columns). "
+        "Analyses the book does not report are out of scope for this study.\n"
+    )
+    q_path.write_text(q_head + "status: open\n" + q_decision + "result: Pending experiment E-table73-repro.\n" + q_body)
+
+    prediction = f"abs(reproduced - published) <= {CELL_TOLERANCE} for all 20 coefficient cells of Table {TABLE_LABEL}"
+    e_head = (
+        "---\n"
+        "id: E-table73-repro\n"
+        "type: experiment\n"
+        f"title: Reproduce the OLS and ridge (lambda={RIDGE_LAMBDA}) coefficients of CASI Table {TABLE_LABEL}\n"
+        "date: 2026-12-11\n"
+    )
+    e_question = f"question: Does every coefficient cell of Table {TABLE_LABEL} reproduce within tolerance?\n"
+    e_path = res_dir / "nodes" / "E-table73-repro.md"
+    e_path.write_text(
+        e_head
+        + "status: open\n"
+        "motivated_by: [Q-table73-reproduces]\n"
+        + e_question
+        + f"prediction: {prediction}\n"
+        "runs: [cal-table73-1]\n"
+        "result: Pending execution.\n"
+        "---\n\n"
+        "Preregistered reproduction; acceptance rule and per-cell targets are in calibration/plan.json.\n"
+    )
+    c1 = _git_commit_all(workspace, "Commit 1: paper collection, evaluation script, calibration plan, and the reproduction's prediction")
 
     # 3. Commit 2: calibration registration + spec, then run the calibration.
     cal_spec_path.write_text(json.dumps(cal_spec, indent=2) + "\n")
@@ -417,7 +442,7 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
     max_dev = max(deviations.values())
     accepted = max_dev <= CELL_TOLERANCE
 
-    # 4. Commit 3: one reproduced observation per cell + the calibration assessment.
+    # 4. Commit 3: one reproduced observation per cell, the assessment, and the graph close-out.
     obs_refs = []
     anchors = []
     for column, metric, k in COLUMNS:
@@ -452,15 +477,22 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
                     "snapshot_id": f"casi-2016-corrected-2021@sha256:{PDF_SHA256[:12]}",
                 }
             )
-    assessment_path = res_dir / "calibration" / "assessment.json"
     worst = max(deviations, key=deviations.get)
+    failing = sorted(cell for cell, d in deviations.items() if d > CELL_TOLERANCE)
+    within = len(deviations) - len(failing)
+    outcome = (
+        f"all 20 Table {TABLE_LABEL} cells reproduced; largest deviation {max_dev:.4f} ({worst})"
+        if accepted
+        else f"{len(failing)} of 20 cells outside tolerance ({', '.join(failing)}); largest deviation {max_dev:.4f} ({worst})"
+    )
+    assessment_path = res_dir / "calibration" / "assessment.json"
     assessment = {
         "version": 1,
         "study": "ridge-repro",
         "plan_sha256": digest(plan_path.read_bytes()),
         "decision": "accepted" if accepted else "rejected",
         "assessor": "walkthrough",
-        "rationale": f"All 20 Table 7.3 cells reproduced; largest deviation {max_dev:.4f} ({worst}).",
+        "rationale": outcome[0].upper() + outcome[1:] + ".",
         "reference_comparison": f"max abs(reproduced - published) = {max_dev:.4f}; tolerance {CELL_TOLERANCE}",
         "limitations": (
             "Coefficient columns only; the sd(0) and sd(0.1) columns are not reproduced. "
@@ -470,160 +502,118 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
         "reference_anchors": anchors,
     }
     assessment_path.write_text(json.dumps(assessment, indent=2) + "\n")
-    c3 = _git_commit_all(workspace, "Commit 3: record 20 calibration observations and the assessment")
-    if not accepted:
-        raise SystemExit(f"calibration rejected: {worst} deviates by {max_dev:.4f} > {CELL_TOLERANCE}")
 
-    # 5. Commit 4: question + experiment prediction + registration, then run the experiment.
-    q_path = res_dir / "nodes" / "Q-ridge-out-of-sample.md"
+    verdict = "supported" if accepted else "refuted"
     q_path.write_text(
-        "---\n"
-        "id: Q-ridge-out-of-sample\n"
-        "type: question\n"
-        "title: Does the Table 7.3 ridge penalty also lower out-of-sample prediction error on the diabetes data?\n"
-        "date: 2026-12-11\n"
-        "status: open\n"
-        f"decision: Compare {CV_FOLDS}-fold cross-validated MSE of OLS and ridge at lambda={RIDGE_LAMBDA}, the table's value, without retuning.\n"
-        "result: Pending experiment E-ridge-cv10.\n"
-        "---\n\n"
-        f"Table 7.3 shows ridge at `lambda={RIDGE_LAMBDA}` shrinking several coefficients sharply (`tc`, `ldl`, `hdl`). "
-        "The book does not report whether that shrinkage improves prediction on held-out patients.\n"
-    )
-
-    prediction = f"mse_ratio_ridge_over_ols <= 1.0 ({CV_FOLDS}-fold CV, observation i in fold i mod {CV_FOLDS})"
-    e_head = (
-        "---\n"
-        "id: E-ridge-cv10\n"
-        "type: experiment\n"
-        f"title: {CV_FOLDS}-fold cross-validated MSE of OLS vs ridge (lambda={RIDGE_LAMBDA}) on the diabetes data\n"
-        "date: 2026-12-11\n"
-    )
-    e_path = res_dir / "nodes" / "E-ridge-cv10.md"
-    e_path.write_text(
-        e_head
-        + "status: open\n"
-        "motivated_by: [Q-ridge-out-of-sample]\n"
-        f"question: Is ridge (lambda={RIDGE_LAMBDA}) cross-validated MSE no larger than OLS cross-validated MSE?\n"
-        f"prediction: {prediction}\n"
-        "runs: [exp-cv10-1]\n"
-        "result: Pending execution.\n"
-        "---\n\n"
-        "Preregistered out-of-sample comparison; lambda fixed from Table 7.3, scaling recomputed on each training fold.\n"
-    )
-
-    exp_spec_path = study_dir / "specs" / "exp-cv10.json"
-    exp_spec = {
-        "name": "exp-cv10",
-        "command": f"python3 eval_casi_ridge.py cv --data diabetes.csv --lam {RIDGE_LAMBDA} --folds {CV_FOLDS} --out exp_report.json",
-        "cpus": 1,
-        "mem": 256,
-        "gpus": 0,
-        "max_completion_s": 60,
-        "uris": uris,
-        "uri_sha256": uri_sha256,
-        "input_regime": "casi_diabetes_n442_p10",
-        "collect": ["exp_report.json"],
-        "provenance": {"study": "ridge-repro", "paper": PAPER_ID},
-        "preregistration": "../research/registrations/exp-cv10.json",
-    }
-    exp_sha = spec_digest(exp_spec)
-    exp_spec_path.write_text(json.dumps(exp_spec, indent=2) + "\n")
-
-    exp_reg_path = res_dir / "registrations" / "exp-cv10.json"
-    exp_reg = {
-        "version": 1,
-        "study": "ridge-repro",
-        "kind": "experiment",
-        "hypothesis": f"Ridge at lambda={RIDGE_LAMBDA} predicts held-out patients no worse than OLS ({CV_FOLDS}-fold CV MSE).",
-        "decision_rule": "Mark supported if mse_ratio_ridge_over_ols <= 1.0; refuted otherwise.",
-        "spec_sha256": exp_sha,
-        "calibration_plan": _ref(workspace, plan_path),
-        "calibration_assessment": _ref(workspace, assessment_path),
-    }
-    exp_reg_path.write_text(json.dumps(exp_reg, indent=2) + "\n")
-    c4 = _git_commit_all(workspace, "Commit 4: preregister E-ridge-cv10 prediction and spec")
-
-    validate_preregistration(exp_spec, spec_dir=exp_spec_path.parent)
-    assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "submit", str(exp_spec_path), "--id", "exp-cv10-1"]) == 0
-    assert bench_cli.main(["-c", str(cfg_path), "-s", str(state_dir), "run"]) == 0
-
-    exp_run_dirs = list((state_dir / "results" / "exp-cv10-1").iterdir())
-    assert len(exp_run_dirs) == 1
-    exp_out = exp_run_dirs[0]
-    exp_report = json.loads((exp_out / "exp_report.json").read_text())
-    ratio = exp_report["mse_ratio_ridge_over_ols"]
-    supported = ratio <= 1.0
-    ols_mse, ridge_mse = exp_report["ols_cv_mse"], exp_report["ridge_cv_mse"]
-    verdict = "no larger than" if supported else "larger than"
-
-    # 6. Commit 5: measurements TSV, finding, closed-out nodes, claim ledger.
-    q_path.write_text(
-        q_path.read_text()
-        .replace("status: open", "status: answered")
-        .replace(
-            "result: Pending experiment E-ridge-cv10.",
-            f"result: Answered by E-ridge-cv10 — ridge CV MSE {ridge_mse:.1f} vs OLS {ols_mse:.1f} (ratio {ratio:.4f}).",
-        )
-        + f"\n- 2026-12-11: Answered by `E-ridge-cv10` (`exp-cv10-1`, ratio `{ratio:.4f}`).\n"
+        q_head
+        + "status: answered\n"
+        + q_decision
+        + f"result: {'Yes' if accepted else 'No'}, by E-table73-repro: {outcome}.\n"
+        + q_body
+        + f"\n- 2026-12-11: Answered by `E-table73-repro` (`cal-table73-1`).\n"
     )
     e_path.write_text(
         e_head
-        + f"status: {'supported' if supported else 'refuted'}\n"
-        "motivated_by: [Q-ridge-out-of-sample]\n"
-        "supports: [F-ridge-cv10]\n"
-        "# closeout: no new question - single preregistered comparison, settled within scope\n"
-        f"question: Is ridge (lambda={RIDGE_LAMBDA}) cross-validated MSE no larger than OLS cross-validated MSE?\n"
-        f"prediction: {prediction}\n"
-        "runs: [exp-cv10-1]\n"
-        f"result: exp-cv10-1 — OLS CV MSE {ols_mse:.2f} vs ridge CV MSE {ridge_mse:.2f} (ratio {ratio:.4f}).\n"
+        + f"status: {verdict}\n"
+        "motivated_by: [Q-table73-reproduces]\n"
+        + f"{'supports' if accepted else 'refutes'}: [F-table73-repro]\n"
+        "# closeout: no new question - the reproduction is the study's whole scope\n"
+        + e_question
+        + f"prediction: {prediction}\n"
+        "runs: [cal-table73-1]\n"
+        f"result: cal-table73-1 — {outcome}.\n"
         "---\n\n"
         "## Results\n\n"
-        f"Run `exp-cv10-1`: OLS {CV_FOLDS}-fold CV MSE `{ols_mse:.2f}`, ridge `{ridge_mse:.2f}`, ratio `{ratio:.4f}`.\n\n"
+        f"Run `cal-table73-1`: {within} of 20 cells within `{CELL_TOLERANCE}`; largest deviation `{max_dev:.4f}` (`{worst}`).\n\n"
         "## Conclusion\n\n"
-        f"The prediction is {'supported' if supported else 'refuted'}: ridge cross-validated MSE was {verdict} OLS.\n"
+        f"The prediction is {verdict}: "
+        + ("the table reproduces as published.\n" if accepted else "the table does not reproduce; this is a failed reproduction.\n")
     )
-    f_path = res_dir / "nodes" / "F-ridge-cv10.md"
+    f_path = res_dir / "nodes" / "F-table73-repro.md"
     f_path.write_text(
         "---\n"
-        "id: F-ridge-cv10\n"
+        "id: F-table73-repro\n"
         "type: finding\n"
-        f"title: Ridge at lambda={RIDGE_LAMBDA} gives {CV_FOLDS}-fold CV MSE {verdict} OLS on the diabetes data\n"
-        "date: 2026-12-11\n"
+        + (
+            f"title: All 20 coefficients of CASI Table {TABLE_LABEL} reproduce within {CELL_TOLERANCE}\n"
+            if accepted
+            else f"title: {len(failing)} coefficients of CASI Table {TABLE_LABEL} do not reproduce within {CELL_TOLERANCE}\n"
+        )
+        + "date: 2026-12-11\n"
         "status: current\n"
         "kind: observation\n"
-        f"scope: CASI diabetes data (n=442, p=10), unit-norm scaling per training fold, folds by index mod {CV_FOLDS}, lambda={RIDGE_LAMBDA}\n"
-        f"result: Ridge CV MSE {ridge_mse:.2f} vs OLS CV MSE {ols_mse:.2f} (ratio {ratio:.4f}).\n"
+        f"scope: CASI diabetes data (n=442, p=10), unit-norm scaling (eq. 7.35), lambda={RIDGE_LAMBDA}, coefficient columns of Table {TABLE_LABEL}\n"
+        f"result: {outcome[0].upper() + outcome[1:]}.\n"
         "---\n\n"
-        "Observed in preregistered run `exp-cv10-1` after reproducing Table 7.3 (`cal-table73-1`).\n"
+        f"Observed in preregistered run `cal-table73-1`.\n"
     )
 
-    m_path = res_dir / "measurements" / "E-ridge-cv10.tsv"
-    m_path.write_text(
-        "suite\tdataset\ttier\tmetric\tvalue\tunit\tcondition\trun\n"
-        f"ridge-cv\tcasi_diabetes\tols_baseline\tcv_mse\t{ols_mse:.6f}\tsquared_error\tols_fp64\texp-cv10-1\n"
-        f"ridge-cv\tcasi_diabetes\tridge_table73\tcv_mse\t{ridge_mse:.6f}\tsquared_error\tridge_lam{RIDGE_LAMBDA}_fp64\texp-cv10-1\n"
-        f"ridge-cv\tcasi_diabetes\tridge_table73\tmse_ratio_ridge_over_ols\t{ratio:.6f}\tratio\tridge_lam{RIDGE_LAMBDA}_fp64\texp-cv10-1\n"
-    )
+    m_path = res_dir / "measurements" / "E-table73-repro.tsv"
+    rows = ["suite\tdataset\ttier\tmetric\tvalue\tunit\tcondition\trun"]
+    for column, metric, k in COLUMNS:
+        for name in PREDICTORS:
+            rows.append(
+                f"{_suite(column, name)}\tcasi_diabetes\treproduced\t{metric}\t{reproduced[column][name]:.6f}"
+                f"\tcoefficient\tlam{0 if k == 0 else RIDGE_LAMBDA}_fp64\tcal-table73-1"
+            )
+    rows.append(f"t73-all\t_aggregate\treproduced\tmax_abs_deviation\t{max_dev:.6f}\tcoefficient\tvs_published\tcal-table73-1")
+    m_path.write_text("\n".join(rows) + "\n")
 
     claims_md = workspace / "reports" / "01-ridge-repro" / "claims.md"
     claims_md.parent.mkdir(parents=True, exist_ok=True)
     claims_md.write_text(
-        "# Claim Ledger: Ridge Regression on the Diabetes Data (CASI Table 7.3)\n\n"
+        f"# Claim Ledger: Ridge Regression on the Diabetes Data (CASI Table {TABLE_LABEL})\n\n"
         "| # | Claim | Type | Evidence | Scope |\n"
         "|---|---|---|---|---|\n"
-        f"| 1 | All 20 coefficients of Table 7.3 reproduce; largest deviation `{max_dev:.4f}` (`{worst}`). | observation | `runs/ridge-repro/results/cal-table73-1/{cal_out.name}/cal_report.json` | Efron & Hastie (2016) Table 7.3, eq. 7.35 scaling |\n"
-        f"| 2 | {CV_FOLDS}-fold CV MSE: OLS `{ols_mse:.2f}`, ridge (lambda={RIDGE_LAMBDA}) `{ridge_mse:.2f}`, ratio `{ratio:.4f}`. | observation | `runs/ridge-repro/results/exp-cv10-1/{exp_out.name}/exp_report.json` | n=442, folds by index mod {CV_FOLDS} |\n"
-        f"| 3 | Ridge penalty `lambda = {RIDGE_LAMBDA}`. | parameter | `specs/cal-table73.json` | Taken from Table 7.3; not tuned |\n"
+        f"| 1 | {outcome[0].upper() + outcome[1:]}. | observation | `runs/ridge-repro/results/cal-table73-1/{cal_out.name}/cal_report.json` | Efron & Hastie (2016) Table {TABLE_LABEL}, coefficient columns, eq. 7.35 scaling |\n"
+        f"| 2 | Ridge penalty `lambda = {RIDGE_LAMBDA}`. | parameter | `specs/cal-table73.json` | Taken from Table {TABLE_LABEL}; not tuned |\n"
     )
 
     # First run without --check so README.md generated table & Mermaid blocks splice in cleanly.
     assert graph_cli.main(["check", str(res_dir), "--check-runs"]) == 0
-    c5 = _git_commit_all(workspace, "Commit 5: record measurements, finding, claim ledger, and study graph")
+    c3 = _git_commit_all(workspace, "Commit 3: record 20 observations, the assessment, measurements, finding, and claim ledger")
+    if not accepted:
+        raise SystemExit(f"reproduction failed: {outcome}")
+
+    # 5. Commit 4: the paper (paper-writing skill). The worked example's main.tex and figures.py
+    #    are copied in with the run artifacts they read; the PDF is built when tectonic is installed.
+    paper_dir = claims_md.parent / "paper"
+    shutil.copytree(EXAMPLE_PAPER, paper_dir, ignore=shutil.ignore_patterns("data", "figures", "numbers.*", "tab_*", "*.pdf", "*.log"))
+    (paper_dir / "data").mkdir()
+    shutil.copyfile(cal_out / "cal_report.json", paper_dir / "data" / "cal_report.json")
+    shutil.copyfile(papers_dir / PAPER_ID / "paper.json", paper_dir / "data" / "paper.json")
+    shutil.copyfile(papers_dir / "references.bib", paper_dir / "references.bib")
+    report_pdf = None
+    if shutil.which("tectonic"):
+        subprocess.run([str(BUILD_PAPER), str(paper_dir)], check=True)
+        report_pdf = paper_dir / "main.pdf"
+    else:
+        print("note: tectonic not installed; paper sources copied but not compiled (brew install tectonic)")
+    rel_paper = paper_dir.relative_to(workspace).as_posix()
+    # Artifact files are checked relative to the study's research/ directory.
+    files = [paper_dir / "main.tex", paper_dir / "figures.py"] + ([report_pdf] if report_pdf else [])
+    files_field = ", ".join(Path(os.path.relpath(f, res_dir)).as_posix() for f in files)
+    (res_dir / "nodes" / "A-ridge-repro-report.md").write_text(
+        "---\n"
+        "id: A-ridge-repro-report\n"
+        "type: artifact\n"
+        f"title: Reproduction report for CASI Table {TABLE_LABEL}\n"
+        "date: 2026-12-11\n"
+        "status: current\n"
+        "kind: report\n"
+        "describes: [E-table73-repro, F-table73-repro]\n"
+        f"files: [{files_field}]\n"
+        f"result: Preprint reporting the reproduction of all 20 cells (largest deviation {max_dev:.4f}).\n"
+        "---\n\n"
+        f"Built with `skills/paper-writing/scripts/build_paper.sh {rel_paper}`; every number comes from `figures.py`.\n"
+    )
+    assert graph_cli.main(["check", str(res_dir), "--check-runs"]) == 0
+    c4 = _git_commit_all(workspace, "Commit 4: reproduction report (paper) and its artifact node")
 
     # Final strict check + mechanical close-out audit + lineage trace
     assert graph_cli.main(["check", str(res_dir), "--check", "--check-runs"]) == 0
     assert graph_cli.main(["audit", str(res_dir), "--all"]) == 0
-    assert graph_cli.main(["lineage", str(res_dir), "E-ridge-cv10"]) == 0
+    assert graph_cli.main(["lineage", str(res_dir), "E-table73-repro"]) == 0
     graph_html = workspace / "preview" / "ridge-repro-graph.html"
     assert graph_cli.main(["view", str(res_dir), "--out", str(graph_html)]) == 0
 
@@ -634,22 +624,21 @@ def run_walkthrough(workspace: Path, deploy: Path | None = None, artifact_cache:
         "paper_table": "Table 7.3, book page 100 (PDF page 118)",
         "graph_view": str(graph_html),
         "claims": str(claims_md),
+        "report_pdf": str(report_pdf) if report_pdf else None,
         "backend_config": str(cfg_path),
-        "commits": [c1[:10], c2[:10], c3[:10], c4[:10], c5[:10]],
+        "commits": [c1[:10], c2[:10], c3[:10], c4[:10]],
         "calibration_max_abs_deviation": max_dev,
         "calibration_worst_cell": worst,
-        "experiment_ols_cv_mse": ols_mse,
-        "experiment_ridge_cv_mse": ridge_mse,
-        "experiment_ratio": ratio,
-        "supported": supported,
+        "cells_within_tolerance": within,
+        "supported": accepted,
     }
-    print("\n=== Table 7.3 Reproduction Walkthrough Passed ===")
+    print(f"\n=== Table {TABLE_LABEL} Reproduction Walkthrough Passed ===")
     print(json.dumps(summary, indent=2))
     return summary
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Reproduce CASI Table 7.3 and run one preregistered experiment, in 5 commits.")
+    ap = argparse.ArgumentParser(description="Reproduce CASI Table 7.3 as a preregistered experiment, in 4 commits.")
     ap.add_argument("--workspace", type=Path, default=Path("/tmp/research-harness-demo"))
     ap.add_argument(
         "--deploy",

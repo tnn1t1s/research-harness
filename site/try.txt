@@ -39,18 +39,22 @@ Rules:
    a. The paper. Give the path in `paper_pdf` and open it (on macOS, `open <path>`).
       Point them at Table 7.3 on book page 100 (PDF page 118): the 20 ridge and
       OLS coefficients that were reproduced.
-   b. What happened, in a few sentences: all 20 coefficients reproduced (give
-      `calibration_max_abs_deviation` and the 0.05 tolerance); the experiment's
-      prediction was committed before it ran; its result (`experiment_ols_cv_mse`,
-      `experiment_ridge_cv_mse`, `experiment_ratio`, `supported`); and which
-      backend ran it (`backend_config`). The claim ledger is at `claims`.
-      Round for the reader: the deviation to 3 decimals, the MSE values to 1,
-      the ratio to 4 (for example 0.049, 2984.6 vs 2981.7, ratio 0.9990).
+   b. What happened, in a few sentences: the prediction that every one of the 20
+      coefficients falls within the 0.05 tolerance was committed before the run;
+      the result (`cells_within_tolerance` of 20, `calibration_max_abs_deviation`,
+      `supported`); and which backend ran it (`backend_config`). Any deviation
+      from the published table would have counted as a failed reproduction. The
+      claim ledger is at `claims`. Round the deviation to 3 decimals for the
+      reader (for example 0.049).
    c. The research graph. Open the HTML file in `graph_view` in their browser
-      (on macOS, `open <path>`). It shows the question, the experiment and the
-      finding, with their links; clicking a node shows its prediction, result
-      and measurements. For any study later: `research graph view
-      <study>/research --open`.
+      (on macOS, `open <path>`). It shows the question, the experiment, the
+      finding and the report, with their links; clicking a node shows its
+      prediction, result and measurements. For any study later: `research graph
+      view <study>/research --open`.
+   d. The reproduction paper. If `report_pdf` is set, open it: a short preprint
+      built by the paper-writing skill, in which every number, the table and the
+      figure come from the run artifacts. If it is null, tectonic is not
+      installed; offer `brew install tectonic` (macOS) and rerun step 3.
 
 5. Ask the researcher for the DOI, arXiv ID, or title of the paper they want to
    reproduce next.

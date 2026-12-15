@@ -1,6 +1,6 @@
 ---
 name: results-and-paper
-description: Close out experiment runs into typed research-graph nodes and 8-column measurement tables, author typed claim ledgers (Researchable Software standard), and compile arXiv-style reproduction reports where every number and vector figure is generated from artifacts.
+description: Close out experiment runs into typed research-graph nodes and 8-column measurement tables, and author the typed claim ledger (Researchable Software standard) that a paper may only restate. Hands off to the paper-writing skill to draft and build the paper.
 ---
 
 # Results, Typed Research Graph & Reproducible Reports
@@ -45,16 +45,16 @@ Before writing report prose, list every claim in `claims.md`:
 
 Rules from the Researchable Software standard:
 1. **Wording follows type:** Write "we observe, in one run" for an `observation`; "we hypothesize" for an untested explanation; "default, not tuned" for a selected parameter. Never call a setting "optimal", "best", or "state-of-the-art" without bounded evidence.
-2. **Numbers come from scripts, never memory:** `generate_figures.py` reads the copied run JSON/TSV artifacts in `reports/<slug>/data/` and writes LaTeX macros to `numbers.tex` plus vector PDF figures (`pdf.fonttype = 42`). Never hand-type a result literal into `.tex` prose.
+2. **Numbers come from scripts, never memory:** the paper's `figures.py` reads copies of the run artifacts and writes LaTeX macros to `numbers.tex` plus vector figures (see [paper-writing](../paper-writing/SKILL.md)). Never hand-type a result literal into `.tex` prose.
 3. **Explicit Limitations section:** Every report includes a `Limitations` section in the main text derived directly from the `Scope` column and any `open` research questions.
-4. **Plain technical prose:** Active voice, varied sentence lengths, concrete nouns and numbers, zero marketing adjectives, no emoji, at most one em-dash per 500 words, and pure ASCII in `.tex` files (`---`, `--`, `` ``...'' ``) for `tectonic` and arXiv `pdflatex` compatibility.
+4. **Plain technical prose:** see [paper-writing/references/prose.md](../paper-writing/references/prose.md).
 
-## 3. Compile and Visually Inspect the Report PDF
+## 3. Write and Build the Paper
 
-Start new reports from [references/report_template.tex](./references/report_template.tex) and compile with [scripts/build_paper.sh](./scripts/build_paper.sh):
+Hand off to the [paper-writing](../paper-writing/SKILL.md) skill: it picks a standard format (preprint, IEEE conference, journal, or a venue's own template), drafts from `claims.md`, generates every number and figure with `figures.py`, and builds and checks the PDF:
 
 ```sh
-./skills/results-and-paper/scripts/build_paper.sh reports/01-reproduction --preview --open
+skills/paper-writing/scripts/build_paper.sh reports/01-reproduction/paper --preview --open
 ```
 
-Before calling a report done, confirm `build_paper.sh` exits 0 with zero `Overfull \hbox` or undefined references, and inspect the rendered `preview/page-*.png` images for table wrapping and figure label legibility.
+Then add an `A-<slug>` artifact node (`kind: report`, `describes:` the experiments and findings it reports, `files:` the paper sources and PDF) and rerun `research graph check`.
