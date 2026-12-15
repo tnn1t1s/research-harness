@@ -18,7 +18,7 @@
       "name": "paper-collections",
       "description": "Build and verify hallucination-free local paper collections, BibTeX bibliographies, checksummed primary artifacts (PDF, XML, weights), and published numerical target claims using research-papers. Use whenever searching literature, adding citations, or extracting target numbers from a paper to reproduce.",
       "url": "/skills/paper-collections/SKILL.md",
-      "sha256": "89afb710637400e1080bc4e1fd5fc6b3507286c42600840f7c0fb9560c3e081e"
+      "sha256": "b8011f5e2807a98a2acd1dd89cf540ec2c4b90e7388b44474bc39ec077678a84"
     },
     {
       "name": "preregister-study",
