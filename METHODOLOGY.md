@@ -44,3 +44,9 @@ Standing methodology for reproducing published papers before building on them. E
 
 - An abstract is one plain-English paragraph (~120–200 words) covering five moves: (1) what was done, (2) why it matters, (3) how it was tested conceptually, (4) the dataset/sample/design, and (5) the main finding with its scope and main limitation.
 - **Keep lab-notebook clutter out of the abstract:** Commit hashes, CSV/checkpoint filenames, internal run IDs, and code transform strings belong in Setup, never in the abstract.
+
+## 9. Audit Data First and Never Conflate Clumsy Retrieval With Permanent Loss
+
+- **Audit the dataset before exploring modeling techniques:** Verify label bijection, split isolation, class balance, validation coverage, native image resolution/crop fidelity, and per-host retrieval errors before running model ablations.
+- **Treat permanent loss as an unestablished hypothesis:** A failed HTTP fetch (`429`, `403`, `410`, `404`, `URLError`) proves only that one retriever failed at one point in time. Before accepting any missing observation as unrecoverable, dig into the host and status code: apply polite per-domain rate limiting (`<= 2 req/s`, `Retry-After` backoff), check authoritative upstream registries (e.g., GBIF `coreid`, iDigBio `mediarecords`), test deterministic host/CDN migrations (even when the upstream registry still lists the stale URL), and check web archives (Wayback Machine).
+- **Never extrapolate from small probes and never conflate image identity:** Preserve the original retrieval ledger unchanged, commit predictions by failure category before running recovery, measure on the full missing population, and explicitly separate: (1) original URL recovered, (2) original image verified via alternative URL (matching filename/path + native dimensions), (3) a different image on the same observation, (4) same observation with uncertain image identity, and (5) unresolved.
